@@ -56,13 +56,13 @@ function retrySeconds(raw) {
   var wait=((days*24+hour)*60+minute)*60000+second*1000-require('getTimestampMillis')();
   return Math.min(300,Math.max(0,Math.floor((wait+999)/1000)));
 }
-var TEMPLATE_VERSION = '2.2.0';
+var TEMPLATE_VERSION = '2.2.1';
 // Request APIs can fail during sGTM internal evaluations with no incoming request.
 // This fixed phase lets Preview distinguish a source failure from a malformed pair.
 debug('request_context_read');
 var requestIp=getRemoteAddress();
 if(getType(requestIp)!=='string') requestIp='';
-var empty = {schema:2,operators:[],tokens:["ChatGPT-User","OAI-SearchBot","OAI-AdsBot","GPTBot","Claude-Agent","Claude-User","Claude-SearchBot","ClaudeBot","Perplexity-User","PerplexityBot","Google-Agent","Google-CloudVertexBot","Google-GeminiNotebook","Google-NotebookLM","Gemini-Deep-Research","MistralAI-User","MistralAI-Index","MistralAI-Training","DuckAssistBot","Applebot","Bytespider","meta-externalagent","meta-externalfetcher","meta-webindexer","CCBot","Amazonbot","Amzn-SearchBot","KimiBot","Kimi-SearchBot","Kimi-User","SeznamBot","Yeti","Ads-Naver","Blueno","Kagibot","Baiduspider","PetalBot","YandexBot","YandexAdditional","Amzn-User","AmazonAdBot","YouBot","Sogou","TikTokSpider","DeepSeekBot","ChatGLM-Spider","YisouSpider","360Spider","Diffbot","Timpibot","bingbot","AdIdxBot","BingPreview","MicrosoftPreview","BingVideoPreview","Googlebot","Googlebot-Image","Googlebot-Video","Storebot-Google","Google-InspectionTool","GoogleOther","GoogleOther-Image","GoogleOther-Video","Google-Pinpoint","Google-Read-Aloud","GoogleProducer","Google-Site-Verification","Google-CWS","FeedFetcher-Google"],token_classes:["fetcher","crawler","crawler","crawler","agent","fetcher","crawler","crawler","fetcher","crawler","agent","crawler","fetcher","fetcher","fetcher","fetcher","crawler","crawler","crawler","crawler","crawler","crawler","fetcher","crawler","crawler","crawler","crawler","crawler","crawler","fetcher","crawler","crawler","crawler",null,"crawler","crawler","crawler","crawler","crawler","fetcher","crawler","crawler","crawler","crawler","crawler","crawler","crawler","crawler","crawler","crawler","crawler","crawler","fetcher","fetcher","fetcher","crawler","crawler","crawler","crawler","crawler","crawler","crawler","crawler","fetcher","fetcher","fetcher","fetcher","fetcher","fetcher"],groups:[]};
+var empty = {schema:2,operators:[],tokens:["ChatGPT-User","OAI-SearchBot","OAI-AdsBot","GPTBot","Claude-Agent","Claude-User","Claude-SearchBot","ClaudeBot","Perplexity-User","PerplexityBot","Google-Agent","Google-CloudVertexBot","Google-GeminiNotebook","Google-NotebookLM","Gemini-Deep-Research","MistralAI-User","MistralAI-Index","MistralAI-Training","DuckAssistBot","Applebot","Bytespider","meta-externalagent","meta-externalfetcher","meta-webindexer","CCBot","Amazonbot","Amzn-SearchBot","KimiBot","Kimi-SearchBot","Kimi-User","SeznamBot","Yeti","Ads-Naver","Blueno","Kagibot","Baiduspider","PetalBot","YandexBot","YandexAdditional","Amzn-User","AmazonAdBot","YouBot","Sogou","TikTokSpider","DeepSeekBot","ChatGLM-Spider","YisouSpider","360Spider","Diffbot","Timpibot","bingbot","AdIdxBot","BingPreview","MicrosoftPreview","BingVideoPreview","Googlebot","Googlebot-Image","Googlebot-Video","Storebot-Google","Google-InspectionTool","GoogleOther","GoogleOther-Image","GoogleOther-Video","Google-Pinpoint","Google-Read-Aloud","GoogleProducer","Google-Site-Verification","Google-CWS","FeedFetcher-Google","APIs-Google"],token_classes:["fetcher","crawler","crawler","crawler","agent","fetcher","crawler","crawler","fetcher","crawler","agent","crawler","fetcher","fetcher","fetcher","fetcher","crawler","crawler","crawler","crawler","crawler","crawler","fetcher","crawler","crawler","crawler","crawler","crawler","crawler","fetcher","crawler","crawler","crawler",null,"crawler","crawler","crawler","crawler","crawler","fetcher","crawler","crawler","crawler","crawler","crawler","crawler","crawler","crawler","crawler","crawler","crawler","crawler","fetcher","fetcher","fetcher","crawler","crawler","crawler","crawler","crawler","crawler","crawler","crawler","fetcher","fetcher","fetcher","fetcher","fetcher","fetcher","fetcher"],groups:[]};
 // GTM sandbox strings have no char-code methods: printable ASCII is checked against this list (24. 11.).
 var PRINTABLE = ' !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~';
 function printable(c) { return c.length===1 && PRINTABLE.indexOf(c)>=0; }
@@ -304,7 +304,7 @@ function validSignatureEnvelope() {
       var c=raw.charAt(j);
       // The common header profile is HTAB/SP/VCHAR/obs-text. Reject controls
       // and U+0100+ before any claim, matching the library headers reader.
-      if(c!=='\t' && (c<' ' || c==='\u007f' || c>'\u00ff')) return false;
+      if(c!=='\t' && (c<' ' || (c>='\u007f' && c<='\u009f') || c==='\u00a0' || c==='\u1680' || (c>='\u2000' && c<='\u200a') || c==='\u2028' || c==='\u2029' || c==='\u202f' || c==='\u205f' || c==='\u3000' || c==='\ufeff' || c>'\u00ff')) return false;
       bytes+=c<='\u007f' ? 1 : 2;
     }
   }
@@ -328,7 +328,7 @@ function validUa() {
   var raw=getRequestHeader('user-agent') || '';var bytes=0;
   for(var i=0;i<raw.length;i++) {
     var c=raw.charAt(i);
-    if(c>'\u00ff' || (c<' ' && c!=='\t') || c==='\u007f') return false;
+    if(c>'\u00ff' || (c<' ' && c!=='\t') || (c>='\u007f' && c<='\u009f') || c==='\u00a0' || c==='\u1680' || (c>='\u2000' && c<='\u200a') || c==='\u2028' || c==='\u2029' || c==='\u202f' || c==='\u205f' || c==='\u3000' || c==='\ufeff') return false;
     bytes+=c<='\u007f' ? 1 : 2;
   }
   return bytes<=1024;
@@ -555,11 +555,25 @@ function jsonBytes(r) {
   }
   return size;
 }
+function registryUrl(value) {
+  // Preserve exact identity; reject URL-parser repairs and credentials.
+  if(getType(value)!=='string' || value.length>2048 || value.indexOf('https://')!==0) return false;
+  var authority=value.substring(8).split('/')[0].split('?')[0].split('#')[0];
+  if(!authority) return false;
+  for(var i=0;i<value.length;i++) {
+    var c=value.charAt(i);
+    if(c==='\\' || c==='#' || c<=' ' || (c>='\u007f' && c<='\u009f') || c==='\u00a0' || c==='\u1680' || (c>='\u2000' && c<='\u200a') || c==='\u2028' || c==='\u2029' || c==='\u202f' || c==='\u205f' || c==='\u3000' || c==='\ufeff' || (i<8+authority.length && c==='@')) return false;
+  }
+  return true;
+}
 function valid(r) {
   // N-1 defaults are read locally: validation never mutates the wire object.
   if(getType(r)!=='object' || (r.schema!==2 && r.schema!==1) || r.complete!==true || getType(r.missing)!=='array' || r.missing.length!==0 || !contentFresh(r) || getType(r.operators)!=='array' || getType(r.tokens)!=='array' || getType(r.groups)!=='array' || r.operators.length>128 || r.tokens.length>512 || r.groups.length>256 || jsonBytes(r)>200000) return false;
   for(var i=0;i<r.operators.length;i++) {
     if(getType(r.operators[i])!=='object' || safeOperator(r.operators[i].id)==='none' || getType(r.operators[i].purposes)!=='object') return false;
+    var op=r.operators[i];
+    if(op.signatureAgent!==undefined && op.signatureAgent!=='' && !registryUrl(op.signatureAgent)) return false;
+    if(op.directoryUrl!==undefined && !registryUrl(op.directoryUrl)) return false;
     for(var j=0;j<i;j++) if(r.operators[j].id===r.operators[i].id) return false;
   }
   for(var i=0;i<r.tokens.length;i++) if(getType(r.tokens[i])!=='string' || !r.tokens[i] || r.tokens[i].length>128) return false;

@@ -14,6 +14,7 @@ const googleCommonTokens = [
   'Google-CloudVertexBot',
 ];
 const googleFetcherTokens = [
+  'APIs-Google',
   'Google-GeminiNotebook',
   'Google-NotebookLM',
   'Gemini-Deep-Research',
@@ -192,7 +193,11 @@ const operators: Registry = [
     allowKidAlias: true,
     reverseDns: [
       {
-        uaTokens: ['Google-Agent', ...googleFetcherTokens],
+        // APIs-Google is verified only by the Google-operated IP feed.
+        uaTokens: [
+          'Google-Agent',
+          ...googleFetcherTokens.filter((token) => token !== 'APIs-Google'),
+        ],
         suffixes: ['google.com'],
         source:
           'https://developers.google.com/crawling/docs/crawlers-fetchers/verify-google-requests',

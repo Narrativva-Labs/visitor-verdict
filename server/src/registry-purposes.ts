@@ -31,6 +31,7 @@ export const purposePolicies: Record<string, PurposePolicy> = {
       'common-crawlers': 'crawler',
     },
     uaTokens: {
+      'APIs-Google': 'user_directed',
       'Google-Agent': 'user_directed',
       'Google-GeminiNotebook': 'user_directed',
       'Google-NotebookLM': 'user_directed',

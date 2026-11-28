@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.1 — 2026-11-28
+
+Reject malformed registry URLs before URL parsing; preserve exact identities. Add APIs-Google as a user-directed fetcher verified only by the Google-operated feed. Retain offline regressions for target fragments and Ed25519 JWK algorithm metadata.
+
 ## 0.8.0 — 2026-11-25
 
 Breaking taxonomy update for `vv_type` (10 values; `vv_detail` 6-segment format and `agent_purpose` are unchanged):

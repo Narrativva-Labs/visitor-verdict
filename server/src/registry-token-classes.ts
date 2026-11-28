@@ -19,6 +19,7 @@ export const tokenClassPolicies: Readonly<Record<string, Readonly<Record<string,
     'OAI-AdsBot': 'crawler',
   },
   google: {
+    'APIs-Google': 'fetcher',
     'Google-Agent': 'agent',
     'Google-GeminiNotebook': 'fetcher',
     'Google-NotebookLM': 'fetcher',

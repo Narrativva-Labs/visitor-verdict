@@ -89,6 +89,9 @@ function tokenClassesPolicy(
 
 function httpsUrl(value: unknown): void {
   if (typeof value !== 'string' || value.length > 2048) throw new TypeError('Invalid registry URL');
+  // Validate the original identity before WHATWG URL can repair malformed input.
+  if (!/^https:\/\/[^/\\?#@\s\x00-\x20\x7f-\x9f]+(?:[/?][^\\#\s\x00-\x20\x7f-\x9f]*)?$/.test(value))
+    throw new TypeError('Invalid registry URL');
   const url = new URL(value);
   if (
     url.protocol !== 'https:' ||
