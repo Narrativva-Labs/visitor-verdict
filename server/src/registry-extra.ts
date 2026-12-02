@@ -30,6 +30,33 @@ export const additionalOperators: Operator[] = [
     ],
   },
   {
+    operator: 'keenable',
+    verifiedByCapture: false,
+    checked: '2026-12-02',
+    source: 'https://keenable.ai/bot',
+    extraUaTokens: ['KeenableBot', 'Keenable-User'],
+    ipLists: [
+      {
+        name: 'keenablebot',
+        url: 'https://app.keenable.ai/bot/keenablebot.json',
+        uaTokens: ['KeenableBot'],
+      },
+      {
+        name: 'keenable-user',
+        url: 'https://app.keenable.ai/bot/keenable-user.json',
+        uaTokens: ['Keenable-User'],
+      },
+    ],
+  },
+  {
+    operator: 'sofya',
+    verifiedByCapture: false,
+    checked: '2026-12-02',
+    source: 'https://sofya.co/bot',
+    extraUaTokens: ['SofyaBot'],
+    ipLists: [{ name: 'sofyabot', url: 'https://sofya.co/bot/ips.json', uaTokens: ['SofyaBot'] }],
+  },
+  {
     operator: 'commoncrawl',
     verifiedByCapture: false,
     checked,

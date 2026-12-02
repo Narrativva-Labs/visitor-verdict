@@ -93,6 +93,18 @@ export const purposePolicies: Record<string, PurposePolicy> = {
     sources: ['https://www.kimi.ai/policies/kimi-crawlers'],
     checked,
   },
+  keenable: {
+    ipLists: { 'keenable-user': 'user_directed', keenablebot: 'crawler' },
+    uaTokens: { 'Keenable-User': 'user_directed', KeenableBot: 'crawler' },
+    sources: ['https://keenable.ai/bot'],
+    checked: '2026-12-02',
+  },
+  sofya: {
+    ipLists: { sofyabot: 'crawler' },
+    uaTokens: { SofyaBot: 'crawler' },
+    sources: ['https://sofya.co/bot'],
+    checked: '2026-12-02',
+  },
   apple: {
     ipLists: { applebot: 'crawler' },
     uaTokens: { Applebot: 'crawler' },
