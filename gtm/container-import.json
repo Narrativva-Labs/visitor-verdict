@@ -179,6 +179,21 @@
                     "value": "{{VV - DLV traffic_replay}}"
                   }
                 ]
+              },
+              {
+                "type": "MAP",
+                "map": [
+                  {
+                    "type": "TEMPLATE",
+                    "key": "parameter",
+                    "value": "traffic_detail"
+                  },
+                  {
+                    "type": "TEMPLATE",
+                    "key": "parameterValue",
+                    "value": "{{VV - traffic_detail}}"
+                  }
+                ]
               }
             ]
           },
@@ -648,6 +663,13 @@
       {
         "accountId": "0",
         "containerId": "0",
+        "variableId": "19",
+        "name": "VV - traffic_detail",
+        "type": "cvt_0_20"
+      },
+      {
+        "accountId": "0",
+        "containerId": "0",
         "variableId": "9",
         "name": "VV - GA4 measurement ID",
         "type": "c",
@@ -658,6 +680,15 @@
             "value": "G-XXXXXXXXXX"
           }
         ]
+      }
+    ],
+    "customTemplate": [
+      {
+        "accountId": "0",
+        "containerId": "0",
+        "templateId": "20",
+        "name": "VV - traffic_detail",
+        "templateData": "___TERMS_OF_SERVICE___\n\nBy creating or modifying this file you agree to Google Tag Manager's Community\nTemplate Gallery Developer Terms of Service available at\nhttps://developers.google.com/tag-manager/gallery-tos (or such other URL as\nGoogle may provide), as modified from time to time.\n\n___INFO___\n\n{\n  \"type\": \"MACRO\",\n  \"id\": \"cvt_temp_public_id\",\n  \"version\": 1,\n  \"securityGroups\": [],\n  \"displayName\": \"VV - traffic_detail\",\n  \"description\": \"Visitor Verdict browser detail agent|claim|phase|replay from the data layer, without Custom JavaScript (for sites whose CSP blocks unsafe-eval). Each missing or invalid segment becomes -.\",\n  \"containerContexts\": [\n    \"WEB\"\n  ]\n}\n\n\n___TEMPLATE_PARAMETERS___\n\n[]\n\n\n___SANDBOXED_JS_FOR_WEB_TEMPLATE___\n\nconst copyFromDataLayer = require('copyFromDataLayer');\nconst getType = require('getType');\nconst LOWER = 'abcdefghijklmnopqrstuvwxyz';\nfunction segment(key) {\n  const value = copyFromDataLayer(key);\n  if (getType(value) !== 'string' || value.length < 1 || value.length > 32) return '-';\n  if (LOWER.indexOf(value.charAt(0)) < 0) return '-';\n  for (let i = 1; i < value.length; i++) {\n    const c = value.charAt(i);\n    if (LOWER.indexOf(c) < 0 && c !== '_') return '-';\n  }\n  return value;\n}\nreturn [segment('traffic_agent'), segment('traffic_agent_claim'), segment('traffic_phase'), segment('traffic_replay')].join('|');\n\n\n___WEB_PERMISSIONS___\n\n[\n  {\n    \"instance\": {\n      \"key\": {\n        \"publicId\": \"read_data_layer\",\n        \"versionId\": \"1\"\n      },\n      \"param\": [\n        {\n          \"key\": \"allowedKeys\",\n          \"value\": {\n            \"type\": 1,\n            \"string\": \"specific\"\n          }\n        },\n        {\n          \"key\": \"keyPatterns\",\n          \"value\": {\n            \"type\": 2,\n            \"listItem\": [\n              {\n                \"type\": 1,\n                \"string\": \"traffic_agent\"\n              },\n              {\n                \"type\": 1,\n                \"string\": \"traffic_agent_claim\"\n              },\n              {\n                \"type\": 1,\n                \"string\": \"traffic_phase\"\n              },\n              {\n                \"type\": 1,\n                \"string\": \"traffic_replay\"\n              }\n            ]\n          }\n        }\n      ]\n    },\n    \"clientAnnotations\": {\n      \"isEditedByUser\": true\n    },\n    \"isRequired\": true\n  }\n]\n\n\n___TESTS___\n\nscenarios:\n- name: Agent detail\n  code: |-\n    mock('copyFromDataLayer', function(key) {\n      return {traffic_agent: 'anthropic', traffic_agent_claim: 'dom_host', traffic_phase: 'final'}[key];\n    });\n    assertThat(runCode({})).isEqualTo('anthropic|dom_host|final|-');\n- name: Missing and invalid segments become dashes\n  code: |-\n    mock('copyFromDataLayer', function(key) {\n      return {traffic_agent: 'Open AI', traffic_agent_claim: 5, traffic_phase: 'final', traffic_replay: 'consent'}[key];\n    });\n    assertThat(runCode({})).isEqualTo('-|-|final|consent');\n- name: Late suspicious escalation\n  code: |-\n    mock('copyFromDataLayer', function(key) {\n      return {traffic_phase: 'final', traffic_replay: 'late'}[key];\n    });\n    assertThat(runCode({})).isEqualTo('-|-|final|late');\n- name: Empty data layer\n  code: |-\n    mock('copyFromDataLayer', function() { return undefined; });\n    assertThat(runCode({})).isEqualTo('-|-|-|-');\n\n\n___NOTES___\n\nBundled in gtm/container-import.json as the default VV - traffic_detail variable (no Custom JavaScript / unsafe-eval required). For manual setup, import in Templates > Variable Templates > New > Import, create a variable from this template and map it to the GA4 event parameter traffic_detail. Reads only four data layer keys (traffic_agent, traffic_agent_claim, traffic_phase, traffic_replay); no globals, storage, network or writes.\n"
       }
     ]
   }

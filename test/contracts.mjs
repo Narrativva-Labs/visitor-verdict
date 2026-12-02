@@ -414,7 +414,7 @@ export async function runContracts(detectorSource) {
   });
   await test('GTM publication mappings, initial hard wiring, and optional readiness set match container 1.6.0', async () => {
     const {containerVersion: c} = JSON.parse(await readFile(new URL('../gtm/container-import.json', import.meta.url), 'utf8'));
-    for (const object of [c.container, ...c.tag, ...c.trigger, ...c.variable, ...c.folder]) assert.ok(object.name.startsWith('VV - '), object.name);
+    for (const object of [c.container, ...c.tag, ...c.trigger, ...c.variable, ...c.folder, ...c.customTemplate]) assert.ok(object.name.startsWith('VV - '), object.name);
     assert.equal(c.tag.length, 2, 'Import creates detector and event tags only');
     assert.ok(!c.tag.some(t => t.type === 'googtag' || t.type === 'gaawc'));
     const variable = c.variable.find(v => v.name === 'VV - current class');
@@ -440,7 +440,8 @@ export async function runContracts(detectorSource) {
     const mappings = key => final.parameter.find(p => p.key === key).list.map(row =>
       Object.fromEntries(row.map.map(p => [p.key, p.value])));
     const fields = ['traffic_class', 'traffic_phase', 'traffic_score', 'traffic_version', 'traffic_agent', 'traffic_webmcp', 'traffic_agent_claim', 'traffic_replay'];
-    assert.deepEqual(mappings('eventSettingsTable'), fields.map(name => ({parameter: name, parameterValue: '{{VV - DLV ' + name + '}}'})));
+    assert.deepEqual(mappings('eventSettingsTable'), [...fields.map(name => ({parameter: name, parameterValue: '{{VV - DLV ' + name + '}}'})),
+      {parameter: 'traffic_detail', parameterValue: '{{VV - traffic_detail}}'}]);
     assert.ok(!final.parameter.some(p => p.key === 'userProperties'));
     for (const name of fields) {
       const v = c.variable.find(v => v.name === 'VV - DLV ' + name);
@@ -483,7 +484,7 @@ export async function runContracts(detectorSource) {
       {type: 'TEMPLATE', key: 'arg0', value: '{{VV - DLV traffic_phase}}'},
       {type: 'TEMPLATE', key: 'arg1', value: 'agent'}]}]);
     assert.deepEqual(final.firingTriggerId, [c.trigger.find(t => t.name === 'VV - final').triggerId, hard.triggerId, agent.triggerId]);
-    const ids = [...c.variable.map(v => v.variableId), ...c.trigger.map(t => t.triggerId), ...c.tag.map(t => t.tagId), ...c.folder.map(f => f.folderId)];
+    const ids = [...c.variable.map(v => v.variableId), ...c.trigger.map(t => t.triggerId), ...c.tag.map(t => t.tagId), ...c.folder.map(f => f.folderId), ...c.customTemplate.map(t => t.templateId)];
     assert.equal(new Set(ids).size, ids.length, 'Unique object IDs');
     assert.deepEqual(['4', '5', '6', '7', '14', '16', '17', '18'].map(id => c.variable.find(v => v.variableId === id).name),
       fields.map(name => 'VV - DLV ' + name), 'Earlier IDs stay stable; traffic_webmcp is appended');
@@ -502,6 +503,66 @@ export async function runContracts(detectorSource) {
     const html = detector.parameter.find(p => p.key === 'html').value;
     assert.match(html, /window\.visitorVerdictConfig =/);
     assert.ok(!html.includes('trafficClassConfig'));
+  });
+  await test('GTM traffic_detail uses bundled CSP-safe sandboxed template and composes four validated enum segments', async () => {
+    const {containerVersion: c} = JSON.parse(await readFile(new URL('../gtm/container-import.json', import.meta.url), 'utf8'));
+    const tplFile = await readFile(new URL('../gtm/templates/vv-traffic-detail.tpl', import.meta.url), 'utf8');
+    const variable = c.variable.find(v => v.name === 'VV - traffic_detail');
+    assert.equal(variable.variableId, '19');
+    assert.notEqual(variable.type, 'jsm', 'Must not default to Custom JavaScript (blocked by CSP without unsafe-eval)');
+    const customTemplate = c.customTemplate.find(t => t.name === 'VV - traffic_detail');
+    assert.ok(customTemplate, 'Bundled customTemplate VV - traffic_detail is present');
+    assert.equal(customTemplate.templateId, '20');
+    assert.equal(variable.type, `cvt_${c.containerId}_${customTemplate.templateId}`);
+    assert.equal(variable.parameter, undefined);
+    assert.equal(customTemplate.templateData, tplFile, 'Bundled templateData matches gtm/templates/vv-traffic-detail.tpl');
+    const sections = Object.fromEntries([...customTemplate.templateData.matchAll(/___([A-Z_]+)___\s*([\s\S]*?)(?=___[A-Z_]+___|$)/g)].map(m => [m[1], m[2].trim()]));
+    for (const name of ['TERMS_OF_SERVICE', 'INFO', 'TEMPLATE_PARAMETERS', 'SANDBOXED_JS_FOR_WEB_TEMPLATE', 'WEB_PERMISSIONS', 'TESTS', 'NOTES']) assert.ok(sections[name], name);
+    const info = JSON.parse(sections.INFO);
+    assert.equal(info.type, 'MACRO');
+    assert.equal(info.id, 'cvt_temp_public_id');
+    assert.equal(info.displayName, 'VV - traffic_detail');
+    assert.deepEqual(JSON.parse(sections.TEMPLATE_PARAMETERS), []);
+    const permissions = JSON.parse(sections.WEB_PERMISSIONS);
+    assert.equal(permissions.length, 1);
+    assert.equal(permissions[0].instance.key.publicId, 'read_data_layer');
+    const allowedKeys = permissions[0].instance.param.find(p => p.key === 'allowedKeys');
+    assert.equal(allowedKeys.value.string, 'specific');
+    const keyPatterns = permissions[0].instance.param.find(p => p.key === 'keyPatterns').value.listItem.map(item => item.string);
+    const names = ['traffic_agent', 'traffic_agent_claim', 'traffic_phase', 'traffic_replay'];
+    assert.deepEqual(keyPatterns, names);
+    const getType = v => v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v;
+    const evaluate = inputs => {
+      const layer = Object.fromEntries(names.map((name, i) => [name, inputs[i]]));
+      const reads = [];
+      const value = vm.runInNewContext('(function() {' + sections.SANDBOXED_JS_FOR_WEB_TEMPLATE + '})()', {
+        require(api) {
+          if (api === 'copyFromDataLayer') return key => {assert.ok(names.includes(key), key); reads.push(key); return layer[key];};
+          if (api === 'getType') return getType;
+          throw new Error('Unexpected GTM template API: ' + api);
+        }
+      });
+      assert.deepEqual(reads, names);
+      return value;
+    };
+    assert.equal(evaluate([]), '-|-|-|-');
+    assert.equal(evaluate(['anthropic', 'dom_host', 'final', undefined]), 'anthropic|dom_host|final|-');
+    assert.equal(evaluate([undefined, undefined, 'initial', undefined]), '-|-|initial|-');
+    assert.equal(evaluate([undefined, undefined, 'final', 'consent']), '-|-|final|consent');
+    assert.equal(evaluate([undefined, undefined, 'final', 'late']), '-|-|final|late');
+    assert.ok(evaluate([undefined, undefined, 'final', 'late']).includes('|final|'));
+    assert.ok(evaluate([undefined, undefined, 'final', 'consent']).includes('|final|'));
+    assert.equal(evaluate(['openai', 'server_signature', 'agent']), 'openai|server_signature|agent|-');
+    assert.equal(evaluate(['Bad Value', 123, 'final', 'consent']), '-|-|final|consent');
+    const invalid = [undefined, null, '', 123, true, {}, [], 'Bad Value', 'a|b', 'a1', '_a', 'a-b', 'a'.repeat(33), 'final\n'];
+    for (const value of invalid) {
+      for (let i = 0; i < 4; i++) {
+        const inputs = ['anthropic', 'dom_host', 'final', 'consent'];
+        const expected = [...inputs]; inputs[i] = value; expected[i] = '-';
+        assert.equal(evaluate(inputs), expected.join('|'));
+      }
+    }
+    assert.equal(evaluate(['a', 'a'.repeat(32), '-', 'a_b']), 'a|' + 'a'.repeat(32) + '|-|a_b');
   });
   await test('Container routes hard initial evidence without final and final evidence for every class', async () => {
     const {containerVersion: c} = JSON.parse(await readFile(new URL('../gtm/container-import.json', import.meta.url), 'utf8'));

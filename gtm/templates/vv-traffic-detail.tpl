@@ -109,6 +109,12 @@ scenarios:
       return {traffic_agent: 'Open AI', traffic_agent_claim: 5, traffic_phase: 'final', traffic_replay: 'consent'}[key];
     });
     assertThat(runCode({})).isEqualTo('-|-|final|consent');
+- name: Late suspicious escalation
+  code: |-
+    mock('copyFromDataLayer', function(key) {
+      return {traffic_phase: 'final', traffic_replay: 'late'}[key];
+    });
+    assertThat(runCode({})).isEqualTo('-|-|final|late');
 - name: Empty data layer
   code: |-
     mock('copyFromDataLayer', function() { return undefined; });
@@ -117,4 +123,4 @@ scenarios:
 
 ___NOTES___
 
-Import in Templates > Variable Templates > New > Import. Create a variable with this template and use it for the GA4 parameter traffic_detail in place of the Custom JavaScript VV - traffic_detail variable on sites whose Content Security Policy does not allow 'unsafe-eval' (GTM cannot run Custom JavaScript variables there; the parameter is then silently dropped). Reads only four data layer keys; no globals, storage, network or writes. Same output as the Custom JavaScript variable.
+Bundled in gtm/container-import.json as the default VV - traffic_detail variable (no Custom JavaScript / unsafe-eval required). For manual setup, import in Templates > Variable Templates > New > Import, create a variable from this template and map it to the GA4 event parameter traffic_detail. Reads only four data layer keys (traffic_agent, traffic_agent_claim, traffic_phase, traffic_replay); no globals, storage, network or writes.

@@ -6,7 +6,7 @@ Decision as of 22 November 2026 (clarified 23 November 2026 for passive ad-platf
 
 **Visitor Verdict only labels traffic.** By default nothing is excluded, filtered, held or withheld anywhere:
 
-- **GA4:** every event and conversion is collected and kept. Labels are event parameters (`traffic_class`, `traffic_agent`, `traffic_agent_claim`, `traffic_phase`, plus server-side `vv_type` and `vv_detail` where a server collector is used); reports compare labelled segments, they do not delete them.
+- **GA4:** every event and conversion is collected and kept. The two reporting columns are `traffic_class` + `traffic_detail` for browser-only web GTM, or `vv_type` + `vv_detail` with sGTM/Vanilla (no `traffic_*` custom dimensions needed there). Individual browser parameters remain server inputs and BigQuery fields; reports compare labelled segments, they do not delete them.
 - **Google Ads and Meta:** send conversions exactly as you would without Visitor Verdict. The project recommends no exception triggers, no holds and no drops based on the class. Where you also want visibility in ad-platform reporting (for example via server-side GTM), you may attach Visitor Verdict labels **strictly as passive reporting parameters** (Meta Conversions API `custom_data` or a Google Ads custom conversion variable), subject to your consent rules — **never** as an optimization/bidding target and **never** for exclusion.
 - **Leads and sign-ups:** process and send them as usual. Lead quality is judged by your normal qualification (confirmed email, CRM status), not by the traffic class.
 
@@ -24,6 +24,8 @@ The labels are for analysis and review. Whether to change what you send to an ad
 
 ## How to report on labelled conversions
 
+Use the [two-column label guide](labels.md) to choose your dimensions. Browser detail is `agent|claim|phase|replay`; server detail keeps its six existing positions. For final observations, filter browser detail containing `|final|` or server detail ending with `|final`; count sessions with matching evidence, since consent replays (`|final|consent`) and 1.6.0 late suspicious escalations (`|final|late`) are also final.
+
 Use GA4 or the BigQuery export; see [GA4 reporting](ga4-reporting.md#reporting), [Explorations](analysis/ga4-explorations.md) and [Looker Studio / Campaign dashboard](analysis/looker-studio.md).
 
 1. **Headline: all sessions and all revenue.** Report purchase conversion rate as purchasing sessions / sessions over all sessions. Keep purchases and leads separate; never sum `purchases + leads`.
@@ -31,7 +33,7 @@ Use GA4 or the BigQuery export; see [GA4 reporting](ga4-reporting.md#reporting),
 3. **Use the session, not the event (and never a user property).** A session counts as labelled if any event carries the label; a later `human` does not cancel earlier evidence. Initial, agent and final hits for one page are expected duplicates.
 4. **Compare rates with and without labelled sessions as a sensitivity check.** Leaving low-converting automated sessions out of a comparison raises conversion rate by arithmetic; that is not marketing improvement. Keep the same cohort in numerator and denominator.
 5. **Review, do not relabel.** Converting or long-engaged `automated` sessions deserve a look (test orders, monitoring, a real person with unusual tooling); they are not automatically fraud and not automatically human.
-6. **Watch agent share over time.** `traffic_phase = agent`, `traffic_agent` and `traffic_agent_claim` show how often agents act on the site, which operator, and which evidence source (`dom_marker`, experimental `dom_host`, `ua_token`, or server verification); useful for checkout and form design (for example, agents need clear labels and no hidden steps).
+6. **Watch agent share over time.** The phase, operator and claim positions in `traffic_detail` (or `vv_detail` with a server) show how often agents act on the site, which operator, and which evidence source (`dom_marker`, experimental `dom_host`, `ua_token`, or server verification); useful for checkout and form design (for example, agents need clear labels and no hidden steps).
 
 ## What not to do
 

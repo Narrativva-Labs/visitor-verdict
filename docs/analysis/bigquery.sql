@@ -1,4 +1,9 @@
--- Phase 1 browser-only study query: traffic_class/traffic_phase remain unchanged.
+-- Browser-only GA4 dimensions: traffic_class + traffic_detail (see ../labels.md).
+-- Keep individual event parameters for compatibility; custom dimensions are not needed in BigQuery.
+-- Server deployments register only vv_type + vv_detail, not traffic_* dimensions.
+-- Final-only browser evidence: STRPOS(traffic_detail, '|final|') > 0.
+-- Server final-only browser evidence: ENDS_WITH(vv_detail, '|final').
+-- Use session-level any-hit logic; final events can include consent replay (|final|consent) and late escalation (|final|late).
 -- For the Vanilla two-label format use session-classification.sql (vv_type/vv_detail).
 -- GoogleSQL script. Edit parameters, then run the WHOLE script in BigQuery.
 -- Read-only against the export; creates temporary tables and returns A--I plus evaluation windows.
@@ -55,8 +60,9 @@ ASSERT NOT EXISTS (SELECT 1 FROM UNNEST(labelled_windows) WHERE start_ts IS NULL
 --   refresh that startup value. Timing fields describe observed exported labels.
 --   The dedicated detector tag sends initial automated/declared_agent, agent
 --   escalations, and all final classes; a short visit may deliver only initial.
--- * Container 1.4.1 may send up to three traffic_class hits per page (initial,
---   agent, final) and maps traffic_agent + traffic_agent_claim (7 DLVs total).
+-- * The current 1.6.0 container may send up to five traffic_class hits per page
+--   (initial, agent, final, late suspicious escalation, consent replay). It keeps
+--   all 8 DLV mappings plus traffic_detail (CSP-safe sandboxed variable template).
 --   valid_agent() accepts any valid operator slug from browser markers or server
 --   echo (not only openai/anthropic). traffic_agent_claim='server_intermediary'
 --   is separated into automation_verified rather than agent_user; dom_host is
@@ -138,6 +144,8 @@ SELECT
    WHERE key = 'traffic_class' LIMIT 1) AS param_class_raw,
   (SELECT value.string_value FROM UNNEST(event_params)
    WHERE key = 'traffic_phase' LIMIT 1) AS phase,
+  (SELECT value.string_value FROM UNNEST(event_params)
+   WHERE key = 'traffic_detail' LIMIT 1) AS traffic_detail,
   (SELECT value.string_value FROM UNNEST(event_params)
    WHERE key = 'traffic_agent' LIMIT 1) AS param_agent_raw,
   (SELECT value.string_value FROM UNNEST(event_params)
@@ -347,11 +355,11 @@ FROM sessions s CROSS JOIN UNNEST([
 
 -- A. Event-label coverage; user property is deliberately not used.
 SELECT site, stream_id, traffic_version, day, COALESCE(param_class, 'unclassified') AS event_class,
-  param_agent_claim AS agent_claim,
+  param_agent_claim AS agent_claim, traffic_detail,
   COUNT(*) AS events,
   COUNTIF(user_pseudo_id IS NULL OR ga_session_id IS NULL) AS unjoinable_events
 FROM events WHERE day BETWEEN start_date AND end_date
-GROUP BY site, stream_id, traffic_version, day, event_class, agent_claim
+GROUP BY site, stream_id, traffic_version, day, event_class, agent_claim, traffic_detail
 ORDER BY day, event_class, agent_claim;
 
 -- B. Headline All sessions alongside separated label breakdowns and optional

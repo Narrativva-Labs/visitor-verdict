@@ -2,6 +2,8 @@
 
 The dashboard labels traffic; it removes nothing. The headline is **All sessions**. Agent-assisted sessions (`agent_user`) are usually real customers: show their purchases, revenue and leads separately as a breakdown, never merged into an "automation" or "excluded" total. Verified automation platforms (`automation_verified`: Browserbase, Kernel, Cloudflare Browser Run, Shopify Cloudsurf) are kept as their own group, separate from both user agents and crawlers.
 
+Use [two columns for labels](../labels.md): browser-only `traffic_class` + `traffic_detail`, or server `vv_type` + `vv_detail`. Register only that deployment’s pair of event-scoped GA4 custom dimensions; with sGTM or Vanilla, no `traffic_*` dimensions are needed. BigQuery can read individual parameters without custom dimensions.
+
 ## Server collector: `vv_type` and `vv_detail`
 
 For the Vanilla collector integration, use [session-classification.sql](session-classification.sql). Replace the dataset and dates, run Query 0 to validate ping-page IDs, currencies and coverage, then run the whole script. Adapt the terminal SELECTs into separate reporting tables for scheduled reporting; keep session units and denied ping-page units separate. The SQL was validated once against the demo property's live export on 2026-11-21.
@@ -41,15 +43,24 @@ Connect each result at its own grain. Do not join session totals to raw events o
 
 ## Browser-only integration: `traffic_class`
 
-For the unchanged Phase 1 browser/GTM field study, [bigquery.sql](bigquery.sql) reads `traffic_class`/`traffic_phase`/`traffic_agent`. Its browser-class cohorts are distinct from the collector's combined `vv_type` cohorts. Migration of the browser tag to `vv_type` is a later major version after that field test.
+For browser-only web GTM, [bigquery.sql](bigquery.sql) reads `traffic_class` + `traffic_detail` and retains the individual parameters for compatibility. Browser observations stay in `traffic_*`; server results stay in `vv_*`. The two pairs describe different evidence and are not interchangeable.
+
+For a direct GA4 connector, show **Traffic class (event)** and **Traffic detail (event)** (`customEvent:traffic_class`, `customEvent:traffic_detail`) as the two columns. Optional calculated breakdowns can read the positions without registering more dimensions:
+
+```text
+REGEXP_EXTRACT(traffic_detail, '^([^|]+)')
+REGEXP_EXTRACT(traffic_detail, '^[^|]+[|]([^|]+)')
+```
+
+The first expression is the operator; the second is the claim (`dom_host`, `dom_marker`, etc.). For final browser observations use **traffic_detail contains `|final|`**; for server observations use **vv_detail ends with `|final`**. These event filters do not deduplicate pages, consent replays (`…|final|consent`), or 1.6.0 late suspicious escalations (`…|final|late`), and must not truncate whole-session revenue charts. Use the SQL session tables for session metrics.
 
 Use [bigquery.sql](bigquery.sql) as the transformation. Set the export dataset, **one web stream ID**, timezone, date range, scan padding, optional first-observed-city filter and test windows. Run the whole script. It creates temporary tables and returns A–I plus study summary and evaluation-window outputs; for scheduled reporting, adapt each terminal SELECT to write a separate reporting table in your own dataset. Keep the export read-only, rebuild recent dates for late arrivals, and preserve session-boundary padding.
 
 In Looker Studio, **Create → Data source → BigQuery**, choose the reporting table, then **Connect / Add to report**. Repeat per result. Set `session_day` (or event `day` for A/F2) as Date and the date-range dimension. See [Google's BigQuery connector](https://cloud.google.com/looker/docs/studio/connect-to-google-bigquery).
 
-Collection requires `traffic_class={{VV - current class}}` on other GA4 event tags (`gaawe`), evaluated at fire time. The variable prefers verified B7 server agents over browser human/suspicious (excluding crawler/intermediary), preserving browser automated/declared precedence, then falls back to the startup previous-class string `window.__visitorVerdictLast`; it never reads storage. The dedicated **VV - GA4 traffic_class** event instead maps class/phase/score/version/agent/webmcp/claim (seven event DLVs) from the corresponding `VV - DLV …` variables. Version 1.4.1 sends no `traffic_class` user property; remove legacy mappings from existing tags.
+Collection requires `traffic_class={{VV - current class}}` on other GA4 event tags (`gaawe`), evaluated at fire time. The variable prefers verified B7 server agents over browser human/suspicious (excluding crawler/intermediary), preserving browser automated/declared precedence, then falls back to the startup previous-class string `window.__visitorVerdictLast`; it never reads storage. The dedicated **VV - GA4 traffic_class** event instead maps class/phase/score/version/agent/webmcp/claim/replay (eight event DLVs), plus `traffic_detail` composed by the bundled CSP-safe sandboxed variable template **VV - traffic_detail** from the four data-layer keys (`traffic_agent`, `traffic_agent_claim`, `traffic_phase`, `traffic_replay`). Version 1.4.1 sends no `traffic_class` user property; remove legacy mappings from existing tags.
 
-Container 1.4.1 (with the `agent` phase introduced in 1.1.0) sends `automated`/`declared_agent` on initial publication, the `declared_agent` escalation on the agent phase and all classes on final. Several hits can carry the same class. Use sessions with any matching hit; classification-event counts measure delivery volume, not visits or detection recall.
+The current 1.6.0 container (with the `agent` phase introduced in 1.1.0) sends `automated`/`declared_agent` on initial publication, the `declared_agent` escalation on the agent phase and all classes on final, plus up to one late human → suspicious final (`traffic_replay: late`) and one late-consent final replay (`traffic_replay: consent`) — up to five hits per page. Several hits can carry the same class. Use sessions with any matching hit; classification-event counts measure delivery volume, not visits or detection recall.
 
 Optionally wire the existing Google tag to **VV - initial OR VV - timer fallback 1s**, with **Once per page**, replacing early All Pages/Initialization triggers. Set `traffic_class={{VV - current class}}` in its Shared event settings. The initial path can label the first `page_view`; fallback may be unlabelled. Automatic events retain the Google tag's startup settings, not later final updates. For CSP-sensitive sites, use the sandboxed variable template reading `__visitorVerdict.class` and `__visitorVerdictLast`; this alternative is browser-only and has no B7 server precedence, which requires the imported Custom JavaScript variable; script deployment still needs to satisfy CSP. See [setup, timing and consent](../ga4-reporting.md).
 

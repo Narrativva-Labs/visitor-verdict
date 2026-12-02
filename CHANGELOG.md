@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Bundle the CSP-safe sandboxed variable template `VV - traffic_detail` (`gtm/templates/vv-traffic-detail.tpl`) in `gtm/container-import.json` and map its GA4 `traffic_detail` event parameter alongside the existing publication fields (no Custom JavaScript `unsafe-eval` dependency).
+- Standardise reporting on two dimensions: browser `traffic_class` + `traffic_detail` (`agent|claim|phase|replay`, including `late` and `consent` replays), or server `vv_type` + `vv_detail`; update setup, reporting, privacy and SQL guidance. Detector and server library unchanged.
+
 ## 1.6.0 — 2026-11-26
 
 - Observe trusted discrete late input in hidden tabs, retain fast UC scroll trust, accept zero KT intervals, tighten CP buttons/roles and TG values, and bound late CS storage retries to three attempts. Skip CP movement listeners on unsupported platforms.
@@ -9,7 +14,6 @@
 - Track consent delivery for the latest publication, including late escalation; suppress duplicate replay after reentrant delivery. Save late UC provenance consistently and mark carry saved only after successful storage. Document sticky GTM replay metadata.
 - Allow one late human → suspicious final (`traffic_replay: late`), independent of consent replay; new frozen snapshot and sticky metadata clearing. Existing GTM DLV/detail and final trigger accept late; Vanilla must deduplicate consent only.
 - Extend synthetic log regressions, negative controls, registry observed lifecycle, documentation and 1.6.0 build artifacts.
-
 
 ## 1.5.0 — 2026-11-23
 

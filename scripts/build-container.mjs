@@ -6,6 +6,10 @@ let html = await readFile(new URL('../gtm/custom-html.html', import.meta.url), '
 if (!html.trim().startsWith('<script>') || !html.trim().endsWith('</script>')) {
   throw new Error('Expected the generated Custom HTML script');
 }
+const trafficDetailTemplate = await readFile(new URL('../gtm/templates/vv-traffic-detail.tpl', import.meta.url), 'utf8');
+if (!trafficDetailTemplate.includes('___INFO___') || !trafficDetailTemplate.includes('___SANDBOXED_JS_FOR_WEB_TEMPLATE___')) {
+  throw new Error('Expected the sandboxed VV - traffic_detail variable template');
+}
 // The wrapper builder is maintained separately. Normalise its configuration
 // declaration here too, so either builder revision produces the v1 interface.
 const normalized = html;
@@ -61,6 +65,8 @@ const currentClass = `function() {
   } catch (e) {}
   return undefined;
 }`;
+const detailTemplateId = '20';
+const detailTemplateType = `cvt_${ids.containerId}_${detailTemplateId}`;
 const phaseTrigger = (id, phase) => ({...ids, triggerId: id, name: `VV - ${phase}`, type: 'CUSTOM_EVENT',
   customEventFilter: [equals('{{_event}}', 'traffic_class')],
   filter: [equals(dlv('traffic_phase'), phase)]});
@@ -80,6 +86,8 @@ const container = {
           parameter('sendEcommerceData', 'false', 'BOOLEAN'),
           table('eventSettingsTable', [...fields, agentField, webmcpField, claimField, 'traffic_replay'].map(name => [
             ['parameter', name], ['parameterValue', dlv(name)]
+          ]).concat([
+            [['parameter', 'traffic_detail'], ['parameterValue', reference('VV - traffic_detail')]]
           ])),
           parameter('eventName', 'traffic_class'),
           parameter('measurementIdOverride', reference('VV - GA4 measurement ID'))
@@ -109,8 +117,12 @@ const container = {
       dlvVariable('16', webmcpField),
       dlvVariable('17', claimField),
       dlvVariable('18', 'traffic_replay'),
+      {...ids, variableId: '19', name: 'VV - traffic_detail', type: detailTemplateType},
       {...ids, variableId: '9', name: 'VV - GA4 measurement ID', type: 'c',
         parameter: [parameter('value', 'G-XXXXXXXXXX')]}
+    ],
+    customTemplate: [
+      {...ids, templateId: detailTemplateId, name: 'VV - traffic_detail', templateData: trafficDetailTemplate}
     ]
   }
 };

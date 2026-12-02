@@ -1,8 +1,18 @@
 # GTM installation and GA4 reporting
 
+Use [two columns for labels](labels.md): browser-only web GTM uses `traffic_class` + `traffic_detail`; sGTM or Vanilla uses `vv_type` + `vv_detail` and needs no `traffic_*` custom dimensions. Browser parameters remain server inputs and BigQuery fields.
+
+## Two-column upgrade
+
+Merge the current container import to add the bundled CSP-safe sandboxed variable template **VV - traffic_detail** (`customTemplate` ID 20, from [`gtm/templates/vv-traffic-detail.tpl`](../gtm/templates/vv-traffic-detail.tpl)), the variable **VV - traffic_detail** (ID 19, type `cvt_0_20`) created from it, and `traffic_detail={{VV - traffic_detail}}` on **VV - GA4 traffic_class**. Keep all eight existing DLV mappings and triggers. This uses a sandboxed variable template rather than Custom JavaScript, so it works on sites whose Content Security Policy blocks `'unsafe-eval'`.
+
+For manual setup (or if a GTM workspace rejects the bundled local `customTemplate` during Container Import → Merge), open **Templates → Variable Templates → New → Import**, choose [`gtm/templates/vv-traffic-detail.tpl`](../gtm/templates/vv-traffic-detail.tpl), save it, create a variable named **VV - traffic_detail** from that template, and map `traffic_detail={{VV - traffic_detail}}` on **VV - GA4 traffic_class**.
+
+Preview missing agent/claim values (`-|-|initial|-`), `anthropic|dom_host|final|-`, a late suspicious escalation (`-|-|final|late`), and a consent replay (`-|-|final|consent`). This is a GTM mapping change; the detector does not emit `traffic_detail`. The bundled template has local structural and behavioural contract coverage; verify an authenticated Container Import → Merge in Preview before publishing.
+
 ## Evidence claim in 1.4.0
 
-Merge DLV `VV - DLV traffic_agent_claim` (ID 17, Version 2, key `traffic_agent_claim`, no default) and GA4 event parameter `traffic_agent_claim={{VV - DLV traffic_agent_claim}}`. Register an event-scoped custom dimension for this parameter. Keep `dom_host` separate from `dom_marker` and `ua_token` in reports, including on CD carry pages. Monitor known human controls and widget/portal sites; closed-shadow widgets using `:host { display: contents }` and persistent selective-CSS portals remain false-positive sources. Review dom_host-only changes by site/release before using the label for downstream decisions. The [experiment](../research/claude-host-experiment.md) records the monitoring plan and evidence limits.
+Merge DLV `VV - DLV traffic_agent_claim` (ID 17, Version 2, key `traffic_agent_claim`, no default) and GA4 event parameter `traffic_agent_claim={{VV - DLV traffic_agent_claim}}`. Read the claim from the second `traffic_detail` position; a separate `traffic_agent_claim` custom dimension is optional for research. Keep `dom_host` separate from `dom_marker` and `ua_token` in reports, including on CD carry pages. Monitor known human controls and widget/portal sites; closed-shadow widgets using `:host { display: contents }` and persistent selective-CSS portals remain false-positive sources. Review dom_host-only changes by site/release before using the label for downstream decisions. The [experiment](../research/claude-host-experiment.md) records the monitoring plan and evidence limits.
 
 ## Import and readiness wiring
 
@@ -13,19 +23,20 @@ Merge DLV `VV - DLV traffic_agent_claim` (ID 17, Version 2, key `traffic_agent_c
 5. On every other **GA4 Event tag** (`gaawe`), add **traffic_class = `{{VV - current class}}`**, evaluated at that tag's firing time. Audit ecommerce, click and other tagged events. The dedicated publication event described below is the exception: it must use the publication's DLVs.
 6. Keep **VV - GA4 traffic_class** on **VV - initial hard OR VV - agent OR VV - final**, **Once per event**, with the mappings below. Preview initial, agent and final events (inject a synthetic `codex-agent-overlay-root` child of the root element to see the agent phase with `traffic_agent: 'openai'`), version, first page_view, final DLV values, Google-tag firing count, navigation, delayed/denied consent and timer fallback before publishing. Event-scoped parameters do not backfill earlier events.
 
-All imported named objects use `VV - `. The import creates two tags, nine variables, five triggers and one optional recipe folder. Underlying event/data names do not carry the prefix:
+All imported named objects use `VV - `. The import creates two tags, eleven variables, one custom variable template, five triggers and one optional recipe folder. Underlying event/data names do not carry the prefix:
 
-| Object                                                                                                                          | Definition                                                                                                                                                        |
-| ------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| VV - detector                                                                                                                   | Custom HTML, All Pages, once per page, priority 100                                                                                                               |
-| VV - GA4 traffic_class                                                                                                          | GA4 Event, event name `traffic_class`, measurement ID `{{VV - GA4 measurement ID}}`, triggers VV - initial hard OR VV - agent OR VV - final, once per event       |
-| VV - initial / VV - agent / VV - final                                                                                          | Custom event `traffic_class`, filtered by `{{VV - DLV traffic_phase}}` equal to `initial` / `agent` / `final`                                                     |
-| VV - initial hard                                                                                                               | Custom event `traffic_class`, phase equals `initial` AND class matches regex `^(automated                                                                         | declared_agent)$` |
-| VV - OPTIONAL page_view readiness (OR, once per page)                                                                           | Folder containing VV - initial and VV - timer fallback 1s; attach both manually as ordinary OR firing triggers                                                    |
-| VV - timer fallback 1s                                                                                                          | Timer `gtm.timer`, 1000ms, limit 1, enabled on all pages                                                                                                          |
-| VV - DLV traffic_class / traffic_phase / traffic_score / traffic_version / traffic_agent / traffic_webmcp / traffic_agent_claim | Seven Version 2 Data Layer Variables, each reading the corresponding unprefixed key, with no default (`traffic_agent` is absent on most events and then not sent) |
-| VV - current class                                                                                                              | Browser automated/declared class, then verified B7 agent, then browser human/suspicious, then startup previous class, then `undefined`                            |
-| VV - GA4 measurement ID                                                                                                         | Constant holding your destination ID                                                                                                                              |
+| Object | Definition |
+|---|---|
+| VV - detector | Custom HTML, All Pages, once per page, priority 100 |
+| VV - GA4 traffic_class | GA4 Event, event name `traffic_class`, measurement ID `{{VV - GA4 measurement ID}}`, triggers VV - initial hard OR VV - agent OR VV - final, once per event |
+| VV - initial / VV - agent / VV - final | Custom event `traffic_class`, filtered by `{{VV - DLV traffic_phase}}` equal to `initial` / `agent` / `final` |
+| VV - initial hard | Custom event `traffic_class`, phase equals `initial` AND class matches regex `^(automated\|declared_agent)$` |
+| VV - OPTIONAL page_view readiness (OR, once per page) | Folder containing VV - initial and VV - timer fallback 1s; attach both manually as ordinary OR firing triggers |
+| VV - timer fallback 1s | Timer `gtm.timer`, 1000ms, limit 1, enabled on all pages |
+| VV - DLV traffic_class / traffic_phase / traffic_score / traffic_version / traffic_agent / traffic_webmcp / traffic_agent_claim / traffic_replay | Eight Version 2 Data Layer Variables, each reading the corresponding unprefixed key, with no default (`traffic_agent` is absent on most events and then not sent) |
+| VV - traffic_detail (template + variable) | Bundled CSP-safe sandboxed variable template (`gtm/templates/vv-traffic-detail.tpl`, `customTemplate` ID 20, variable ID 19 `cvt_0_20`), `agent\|claim\|phase\|replay`, each invalid/missing segment becomes `-` |
+| VV - current class | Browser automated/declared class, then verified B7 agent, then browser human/suspicious, then startup previous class, then `undefined` |
+| VV - GA4 measurement ID | Constant holding your destination ID |
 
 ### Optional first page_view timing and rollback
 
@@ -53,7 +64,7 @@ From container 1.0.1 (detector 1.0.0), either re-import [gtm/container-import.js
 2. Add **VV - DLV traffic_agent**: Data Layer Variable, Version 2, name `traffic_agent`, no default.
 3. Add **VV - agent**: Custom Event name `traffic_class`, fire on some custom events where `{{VV - DLV traffic_phase}}` **equals** `agent`.
 4. On **VV - GA4 traffic_class**, add **VV - agent** as a third ordinary firing trigger (keep VV - initial hard and VV - final, **Once per event**) and add event parameter `traffic_agent={{VV - DLV traffic_agent}}`.
-5. In GA4, register event-scoped **Traffic agent (event)** for parameter `traffic_agent`. Optionally filter on `traffic_phase=agent` to see escalations.
+5. In GA4, use the two recommended dimensions `traffic_class` and `traffic_detail`. The first detail position names the agent; the third position `agent` identifies escalations. A separate `traffic_agent` dimension is optional for research.
 6. Preview a page where an agent UI marker appears late (for example by adding `<div id="codex-agent-overlay-root">` to `document.documentElement` from the console): expect an `agent` event with `declared_agent` and `traffic_agent: 'openai'`, then a final `declared_agent`. Publish through the usual review.
 
 The `agent` event can arrive after final, for example when an agent takes over a tab that was already open. Reports that count `traffic_class` hits per phase should expect a third phase value; session-level any-hit reporting needs no change. `traffic_version` becomes `1.1.0`.
@@ -69,7 +80,7 @@ Initial and final hits for the same hard class are expected. Use **session-level
 
 ### Publication-event mappings
 
-The dedicated event describes one data-layer publication. Use these exact seven event-parameter mappings; do not substitute the live current-class variable:
+The dedicated event describes one data-layer publication. Use these exact nine event-parameter mappings; do not substitute the live current-class variable:
 
 | GA4 field                             | Variable                           |
 | ------------------------------------- | ---------------------------------- |
@@ -80,10 +91,12 @@ The dedicated event describes one data-layer publication. Use these exact seven 
 | Event parameter `traffic_agent`       | `{{VV - DLV traffic_agent}}`       |
 | Event parameter `traffic_webmcp`      | `{{VV - DLV traffic_webmcp}}`      |
 | Event parameter `traffic_agent_claim` | `{{VV - DLV traffic_agent_claim}}` |
+| Event parameter `traffic_replay` | `{{VV - DLV traffic_replay}}` |
+| Event parameter `traffic_detail` | `{{VV - traffic_detail}}` |
 
 **No `traffic_class` user property:** the user property previously mapped on this tag was removed in GTM 1.4.1; remove legacy mappings from existing tags. A legacy last-observed user property can overwrite earlier agent/automation evidence when a later `human` event fires and leaks across handoff and subsequent sessions. Use event-scoped parameters with session-level classification in SQL ([bigquery.sql](analysis/bigquery.sql) / [campaign-dashboard.sql](analysis/campaign-dashboard.sql)) or GA4 Exploration session segments instead.
 
-All current detector phases contain `traffic_version: '1.4.1'`. `traffic_agent` is `openai` or `anthropic` when known from DOM evidence or its one-document CD carry, with class `declared_agent` (or any server-registry operator when server echo is present). `traffic_agent_claim` distinguishes `dom_marker`, observed `dom_host`, `ua_token`, and server claims such as `server_signature`, `server_ip` and `server_intermediary`; older stored records may lack a claim. Claude in Chrome 1.0.107 is detected by the guarded host pattern, based on limited observed evidence. Debug codes are not mapped to GA4.
+All current detector phases contain `traffic_version: '1.6.0'`. `traffic_agent` is `openai` or `anthropic` when known from DOM evidence or its one-document CD carry, with class `declared_agent` (or any server-registry operator when server echo is present). `traffic_agent_claim` distinguishes `dom_marker`, observed `dom_host`, `ua_token`, and server claims such as `server_signature`, `server_ip` and `server_intermediary`; older stored records may lack a claim. Claude in Chrome 1.0.107 is detected by the guarded host pattern, based on limited observed evidence. Debug codes are not mapped to GA4.
 
 ### Manual installation
 
@@ -127,7 +140,7 @@ It never reads or writes storage. `__visitorVerdictLast` is the validated previo
 
 ## CSP-safe traffic_detail variable
 
-On sites whose Content Security Policy does not allow `'unsafe-eval'`, GTM cannot run Custom JavaScript variables, so **VV - traffic_detail** returns nothing and GA4 silently drops the `traffic_detail` parameter (observed on narrativva.com, 24–25 Nov 2026). Import [`gtm/templates/vv-traffic-detail.tpl`](../gtm/templates/vv-traffic-detail.tpl) (Templates > Variable Templates > Import), create a variable from it and use it for `traffic_detail` on **VV - GA4 traffic_class** and any other GA4 event that sends the detail. It reads only the four data layer keys (`traffic_agent`, `traffic_agent_claim`, `traffic_phase`, `traffic_replay`) and returns the same `agent|claim|phase|replay` value, each missing or invalid segment as `-`. Check in Preview that the parameter is present.
+On sites whose Content Security Policy does not allow `'unsafe-eval'`, GTM cannot run Custom JavaScript variables, so a Custom JavaScript `VV - traffic_detail` variable returns nothing and GA4 silently drops the `traffic_detail` parameter (observed on narrativva.com, 24–25 Nov 2026). For that reason, [gtm/container-import.json](../gtm/container-import.json) bundles the sandboxed variable template [`gtm/templates/vv-traffic-detail.tpl`](../gtm/templates/vv-traffic-detail.tpl) as the default **VV - traffic_detail** variable rather than Custom JavaScript. For manual installs or to replace an older Custom JavaScript variable, import [`gtm/templates/vv-traffic-detail.tpl`](../gtm/templates/vv-traffic-detail.tpl) (**Templates → Variable Templates → New → Import**), create a variable from it, and use it for `traffic_detail` on **VV - GA4 traffic_class** and any other GA4 event that sends the detail. It reads only the four data layer keys (`traffic_agent`, `traffic_agent_claim`, `traffic_phase`, `traffic_replay`) and returns `agent|claim|phase|replay`, each missing or invalid segment as `-` (including `consent` and `late` replays). Check in Preview that the parameter is present.
 
 ## CSP-safe current-class variable
 
@@ -143,21 +156,20 @@ The readiness pattern makes an initial class available to the Google tag's first
 
 Shared event settings are evaluated when the Google tag fires, once for that document. Automatic `page_view`, `user_engagement` and enhanced-measurement events can retain that startup value; later final classifications do not refresh it. Other explicitly tagged GA4 events re-evaluate `VV - current class` when they fire. An initial human label can therefore coexist with later final automation evidence. Use any observed automated/declared evidence for whole-session reporting; a later human never cancels it.
 
-Keep the dedicated event on initial hard, agent and final even if no later interactions occur: initial hard can reach GA4 before a short-lived browser closes without publishing final, while final provides coverage and final class/phase/score/version. One page can send up to three `traffic_class` hits (initial, agent, final), for example a declared UA token at start, a late agent UI marker and final; count sessions with any matching hit rather than summing classification events. Never mark `traffic_class` as a key event. The import sets no traffic_class User Property. Legacy values may persist; remove the old mapping and use event evidence. The detector cannot retract collected events.
+Keep the dedicated event on initial hard, agent and final even if no later interactions occur: initial hard can reach GA4 before a short-lived browser closes without publishing final, while final provides coverage and final class/phase/score/version. One page can send up to five `traffic_class` hits (initial, agent, final, one late human → suspicious final with `traffic_replay: 'late'`, and one late-consent replay with `traffic_replay: 'consent'`), for example a declared UA token at start, a late agent UI marker and final; count sessions with any matching hit rather than summing classification events. Never mark `traffic_class` as a key event. The import sets no traffic_class User Property. Legacy values may persist; remove the old mapping and use event evidence. The detector cannot retract collected events.
 
 ## Reporting
 
-In **Admin → Data display → Custom definitions**, create **event-scoped** dimensions only:
+In **Admin → Data display → Custom definitions**, register these two **event-scoped** dimensions for your deployment:
 
-| Display name                     | Scope | Field                                 |
-| -------------------------------- | ----- | ------------------------------------- |
-| Traffic class (event)            | Event | Event parameter `traffic_class`       |
-| Traffic agent (event)            | Event | Event parameter `traffic_agent`       |
-| Traffic agent claim (event)      | Event | Event parameter `traffic_agent_claim` |
-| Traffic WebMCP (event), optional | Event | Event parameter `traffic_webmcp`      |
-| Traffic phase (event), optional  | Event | Event parameter `traffic_phase`       |
+| Deployment | Type dimension | Detail dimension |
+|---|---|---|
+| Browser-only web GTM | Traffic class (event): `traffic_class` | Traffic detail (event): `traffic_detail` |
+| sGTM or Vanilla | Visitor type: `vv_type` | Visitor detail: `vv_detail` |
 
-Optionally register event-scoped `traffic_version` to distinguish release/configuration intervals. This is static release metadata.
+With a server, no `traffic_*` dimensions are needed. For browser-only research, separate agent, claim, phase, replay, WebMCP and version dimensions are optional; all existing event parameters remain mapped. Browser detail is `agent|claim|phase|replay`; server detail is `operator|verification|purpose|claim|browser_class|browser_phase`. See [labels](labels.md) for examples and validation.
+
+For final observations, use **traffic_detail contains `|final|`**, or **vv_detail ends with `|final`** on server results. This also includes consent replay (`…|final|consent`) and late suspicious escalation (`…|final|late`) where present; use session-level any-hit segments, not event totals as visits. Do not apply a final-only event filter to all revenue charts.
 
 Register `traffic_score` as a custom metric only if needed. Score is a heuristic, not a probability.
 
@@ -174,7 +186,7 @@ Register `traffic_score` as a custom metric only if needed. Score is a heuristic
 Use these session views, scoped to the web stream and the same date range:
 
 - **All sessions** (headline): every session including unknown coverage.
-- **Labelled: `agent_user`**: `declared_agent` sessions excluding `server_intermediary` (and without `automated`). Show sessions, purchases, deduplicated USD revenue and leads separately; this is customer activity through an agent. The carried label lasts one page: if the person stops the agent and clicks on, the next page can still carry `declared_agent` and `traffic_agent`, so a session's last pageview may be human activity. Monitor `dom_host` separately via `traffic_agent_claim`. BigQuery flags: `any_agent_user`, `has_agent_operator`, `agent_operator`, `agent_claim`.
+- **Labelled: `agent_user`**: `declared_agent` sessions excluding `server_intermediary` (and without `automated`). Show sessions, purchases, deduplicated USD revenue and leads separately; this is customer activity through an agent. The carried label lasts one page: if the person stops the agent and clicks on, the next page can still carry `declared_agent` and `traffic_agent`, so a session's last pageview may be human activity. Monitor `dom_host` separately via the second `traffic_detail` position (the individual `traffic_agent_claim` parameter remains in BigQuery). BigQuery flags: `any_agent_user`, `has_agent_operator`, `agent_operator`, `agent_claim`.
 - **Labelled: `automation_verified`**: verified automation platforms with unknown purpose (Browserbase, Kernel, Cloudflare Browser Run, Shopify Cloudsurf — `traffic_agent_claim = 'server_intermediary'` in browser echo, or `vv_type = 'automation_verified'` / legacy `purpose = 'intermediary'` in server collector). Kept separate from both `agent_user` and `crawler`.
 - **Labelled: `agent_verified_unknown_purpose`** (server collector Query B/B2): verified agent identity without an explicit `user_directed` purpose. Keep its revenue separate from user-directed agents; this includes verified Poppy identities and missing purpose in older data.
 - **Labelled: `automation`**: sessions with `automated` browser evidence (or `bot_automation`/`bot_spoofed` on the server).
