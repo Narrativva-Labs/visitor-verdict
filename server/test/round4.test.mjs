@@ -33,6 +33,9 @@ for (const [token, url] of [
   ['KimiBot', 'https://www.kimi.ai/policies/kimibot.json'],
   ['Kimi-SearchBot', 'https://www.kimi.ai/policies/kimi-searchbot.json'],
   ['Kimi-User', 'https://www.kimi.ai/policies/kimi-user.json'],
+  ['KeenableBot', 'https://app.keenable.ai/bot/keenablebot.json'],
+  ['Keenable-User', 'https://app.keenable.ai/bot/keenable-user.json'],
+  ['SofyaBot', 'https://sofya.co/bot/ips.json'],
   ['CCBot', 'https://index.commoncrawl.org/ccbot.json'],
   ['SeznamBot', 'https://search.seznam.cz/ipranges/seznambot.json'],
   ['Yeti', 'https://searchadvisor.naver.com/doc/naverbot.json'],
@@ -59,6 +62,62 @@ for (const [token, url] of [
     assert.equal((await verifier.verify(request(token, '2001:db8::1'))).verification, 'ip_match');
     assert.equal(calls, 1);
   });
+test('Keenable and Sofya feed scoping, purposes, and unlisted Sofya-User claim', async () => {
+  for (const token of ['KeenableBot', 'Keenable-User', 'SofyaBot'])
+    assert.ok(allTokens.includes(token));
+  assert.equal(allTokens.includes('Sofya-User'), false);
+  const fetched = [];
+  const verifier = createVerifier({
+    ...baseConfig,
+    fetcher: async (url) => {
+      fetched.push(url);
+      return Response.json({ prefixes: [{ ipv4Prefix: '198.51.100.0/24' }] });
+    },
+  });
+  const unconfirmed = await verifier.verify(request('Sofya-User/1.0', '198.51.100.10'));
+  assert.equal(unconfirmed.verification, 'no_signature');
+  assert.deepEqual(unconfirmed.claimed.uaTokens, []);
+  assert.deepEqual(fetched, []);
+
+  const kBot = await verifier.verify(
+    request(
+      'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; KeenableBot/1.0; +https://keenable.ai/bot)',
+      '198.51.100.10',
+    ),
+  );
+  assert.equal(kBot.verification, 'ip_match');
+  assert.deepEqual(kBot.ip, { operator: 'keenable', list: 'keenablebot' });
+  assert.equal(kBot.agent_purpose, 'crawler');
+  assert.deepEqual(fetched, ['https://app.keenable.ai/bot/keenablebot.json']);
+
+  const kUser = await verifier.verify(
+    request(
+      'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; Keenable-User/1.0; +https://keenable.ai/bot)',
+      '198.51.100.10',
+    ),
+  );
+  assert.equal(kUser.verification, 'ip_match');
+  assert.deepEqual(kUser.ip, { operator: 'keenable', list: 'keenable-user' });
+  assert.equal(kUser.agent_purpose, 'user_directed');
+  assert.deepEqual(fetched, [
+    'https://app.keenable.ai/bot/keenablebot.json',
+    'https://app.keenable.ai/bot/keenable-user.json',
+  ]);
+
+  const sofyaHit = await verifier.verify(
+    request('SofyaBot/1.0 (+https://sofya.co/bot)', '198.51.100.10'),
+  );
+  assert.equal(sofyaHit.verification, 'ip_match');
+  assert.deepEqual(sofyaHit.ip, { operator: 'sofya', list: 'sofyabot' });
+  assert.equal(sofyaHit.agent_purpose, 'crawler');
+
+  const sofyaMiss = await verifier.verify(
+    request('SofyaBot/1.0 (+https://sofya.co/bot)', '192.0.2.1'),
+  );
+  assert.equal(sofyaMiss.verification, 'no_signature');
+  assert.deepEqual(sofyaMiss.claimed.uaTokens, ['SofyaBot']);
+  assert.equal(sofyaMiss.agent_purpose, 'unknown');
+});
 test('Kagi static ranges come from operator documentation and make no fetch', async () => {
   const v = createVerifier({ ...baseConfig, fetcher: async () => assert.fail('no feed fetch') });
   for (const ip of ['216.18.205.234', '35.212.27.76', '104.254.65.50', '209.151.156.194'])

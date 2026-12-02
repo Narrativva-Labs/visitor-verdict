@@ -39,6 +39,9 @@ for (const [id, token, list, expected] of [
   ['kimi', 'Kimi-User', 'kimi-user', 'user_directed'],
   ['kimi', 'KimiBot', 'kimibot', 'crawler'],
   ['kimi', 'Kimi-SearchBot', 'kimi-searchbot', 'crawler'],
+  ['keenable', 'Keenable-User', 'keenable-user', 'user_directed'],
+  ['keenable', 'KeenableBot', 'keenablebot', 'crawler'],
+  ['sofya', 'SofyaBot', 'sofyabot', 'crawler'],
   ['google', 'Google-Agent', 'user-triggered-agents', 'user_directed'],
   ['google', 'Google-NotebookLM', 'user-triggered-fetchers-google', 'user_directed'],
   ['google', '', 'user-triggered-fetchers', 'user_directed'],
@@ -160,6 +163,28 @@ test('public IP and static verification exports the purpose of the winning evide
     ).agent_purpose,
     'crawler',
   );
+  const keenableSofya = makeVerifier({
+    registry: defaultRegistry.filter((entry) => ['keenable', 'sofya'].includes(entry.operator)),
+    fetcher: async () => Response.json({ prefixes: [{ ipv4Prefix: '192.0.2.0/24' }] }),
+  });
+  for (const [token, operatorId, expectedPurpose, expectedType] of [
+    ['KeenableBot', 'keenable', 'crawler', 'crawler_verified'],
+    ['Keenable-User', 'keenable', 'user_directed', 'agent_verified'],
+    ['SofyaBot', 'sofya', 'crawler', 'crawler_verified'],
+  ]) {
+    const v = await keenableSofya.verify({
+      method: 'GET',
+      host: 'example.com',
+      clientIp: '192.0.2.1',
+      headers: { 'user-agent': token },
+    });
+    assert.equal(v.verification, 'ip_match');
+    assert.equal(v.agent_purpose, expectedPurpose);
+    assert.deepEqual(visitorLabels({ verdict: v }), {
+      vv_type: expectedType,
+      vv_detail: `${operatorId}|ip_match|${expectedPurpose}|ua_token|-|-`,
+    });
+  }
 });
 test('multiple signature identities for one operator retain their own purpose policy', async () => {
   const purposes = {

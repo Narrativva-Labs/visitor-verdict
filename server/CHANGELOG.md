@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add Keenable (`keenable`: `KeenableBot` crawler and `Keenable-User` `user_directed` via separate JSON IP feeds on `app.keenable.ai`) and Sofya (`sofya`: `SofyaBot` crawler via JSON IP feed on `sofya.co`) to the server registry and purpose policies (checked 2026-12-02). Outbound IP-feed egress allowlists add `app.keenable.ai` and `sofya.co`; startup WBA directory count remains nine.
+
 ## 0.6.1 — 2026-11-23
 
 - Reuse successfully fetched directories within a request to avoid duplicate refreshes and self-cooldown; preserve non-WBA IP fallback with insecure context. Refresh Poppy algorithm rotations and reject duplicate kid values consistently before and after refresh. Expand SAIL export and browser claim/precedence regressions.
