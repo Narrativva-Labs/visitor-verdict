@@ -4,6 +4,8 @@
 
 Label clear browser automation in GA4 with a privacy-minimal, client-side detector.
 
+**Live demo:** [narrativva.com/en/visitor-verdict/demo](https://narrativva.com/en/visitor-verdict/demo) (Czech: [narrativva.com/visitor-verdict/demo](https://narrativva.com/visitor-verdict/demo)). A demo café with a live Verdict panel: go through the checkout yourself, then send a browser AI agent with the task given on the page.
+
 Visitor Verdict labels clear automation in GA4 that GA4's built-in bot filtering lets through. It does not try to catch operators who deliberately disguise automation and makes no accuracy guarantee. It is a first, privacy-minimal layer.
 
 ## Phase 2 (server-side verification, in progress)
