@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Merge server 0.7.0–0.8.1 and update to [server 0.8.2](server/CHANGELOG.md): IP mismatch safeguards, 0.8.x token classes and taxonomy (`unclassified`, `crawler_unverified`), strict registry URLs and APIs-Google; add Keenable, Sofya (including UA-only Sofya-User), two MiddleNetwork signing identities and complete per-entry purpose policy replacement.
+
 - Bundle the CSP-safe sandboxed variable template `VV - traffic_detail` (`gtm/templates/vv-traffic-detail.tpl`) in `gtm/container-import.json` and map its GA4 `traffic_detail` event parameter alongside the existing publication fields (no Custom JavaScript `unsafe-eval` dependency).
 - Standardise reporting on two dimensions: browser `traffic_class` + `traffic_detail` (`agent|claim|phase|replay`, including `late` and `consent` replays), or server `vv_type` + `vv_detail`; update setup, reporting, privacy and SQL guidance. Detector and server library unchanged.
 
@@ -14,6 +16,16 @@
 - Track consent delivery for the latest publication, including late escalation; suppress duplicate replay after reentrant delivery. Save late UC provenance consistently and mark carry saved only after successful storage. Document sticky GTM replay metadata.
 - Allow one late human → suspicious final (`traffic_replay: late`), independent of consent replay; new frozen snapshot and sticky metadata clearing. Existing GTM DLV/detail and final trigger accept late; Vanilla must deduplicate consent only.
 - Extend synthetic log regressions, negative controls, registry observed lifecycle, documentation and 1.6.0 build artifacts.
+## IP mismatch review — 2026-11-24
+
+- Require a known successful source refresh within 2 h for every operator feed before reporting IP spoofing. Cache reuse and refresh failures do not renew certainty; uncertain mismatches preserve browser automation.
+- Treat exclusively non-WBA HTTP signatures as absent for IP mismatch, matching positive IP fallback. Document TRUST_PROXY certainty and cover freshness boundaries and missing metadata.
+
+## Server 0.7.0 — 2026-11-24
+
+- Add opt-in `flagSpoofedClaims`, request `ipTrusted`, explicit OpenAI feed completeness/provenance and `ip_mismatch` labels for unsigned UA claims outside the operator IP union.
+- Retain negative decisions in memory with background refresh after ten minutes, bounded by hard cache expiry. Verified identity wins; mismatch precedes browser automation and claims. Trusted mismatch is bot_spoofed (collector rank 4.5), otherwise agent_unverified.
+- Cover opt-out, signatures, IP trust, operator union, missing and stale feeds; document analytics vocabulary and deployment assumptions.
 
 ## 1.5.0 — 2026-11-23
 

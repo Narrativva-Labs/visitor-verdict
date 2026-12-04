@@ -64,7 +64,7 @@ export async function evaluateSignature(
     checkActive(env.signal);
     const member = inputs.get(label);
     const sig = sigs.get(label);
-    if (member && member[1].get('tag') !== 'web-bot-auth')
+    if (member && Array.isArray(member[0]) && member[1].get('tag') !== 'web-bot-auth')
       return { result: { label, result: 'none', reason: 'ignored_non_wba' } };
     if (member && env.secure === false) throw new Failure('insufficient_context', true);
     if (
@@ -140,7 +140,13 @@ export async function evaluateSignature(
     if (!key || !activeKey(key, env.now)) throw new Failure('unknown_keyid', true);
     if (!verify(null, Buffer.from(base, 'ascii'), key.key, bytes)) {
       if (keyid !== key.thumbprint && !trace.fetched) {
-        if (env.cacheOnly) throw new Failure('insufficient_context', true);
+        if (env.cacheOnly) {
+          // Same-kid rotation: bounded single-flight refresh without waiting on the hit.
+          void env.cache
+            .load(operator.directoryUrl, 'directory', env.now, publicKeys, 'cached-forced')
+            .catch(() => {});
+          throw new Failure('insufficient_context', true);
+        }
         keys = withKidAliases(
           await env.cache.load(
             operator.directoryUrl,

@@ -1,12 +1,14 @@
-import type { AgentPurpose, AgentVerdict } from './types.js';
+import { classifyTokenList, defaultTokenClasses } from './registry-token-classes.js';
+import type { AgentPurpose, AgentVerdict, TokenClass } from './types.js';
 
 export type VisitorType =
   | 'human'
-  | 'pending'
+  | 'unclassified'
   | 'agent_verified'
   | 'automation_verified'
   | 'agent_unverified'
   | 'crawler_verified'
+  | 'crawler_unverified'
   | 'bot_automation'
   | 'bot_suspicious'
   | 'bot_spoofed';
@@ -14,12 +16,21 @@ export type VisitorType =
 export type BrowserAgent = 'openai' | 'anthropic';
 export interface VisitorLabelsInput {
   verdict?: AgentVerdict;
+  /** Fixed transport diagnostic supplied by a service adapter, never raw data. */
+  diagnostic?:
+    | 'pair_unavailable'
+    | 'feed_unavailable'
+    | 'service_unavailable'
+    | 'config_suspect'
+    | 'rejected';
   browserClass?: string;
   browserPhase?: string;
   /** Browser-observed operator; used only with `declared_agent` and no verified identity. */
   browserAgent?: string;
   /** Browser claim provenance; unknown values retain the legacy marker claim. */
   browserAgentClaim?: string;
+  /** Optional custom token class map when `verdict.token_class` is absent; defaults to `defaultTokenClasses`. */
+  tokenClasses?: Readonly<Record<string, TokenClass>>;
 }
 export interface VisitorLabels {
   vv_type: VisitorType;
@@ -35,14 +46,33 @@ const purposes: readonly string[] = [
   'intermediary',
   'unknown',
 ] satisfies AgentPurpose[];
+const tokenClassValues: readonly string[] = [
+  'agent',
+  'fetcher',
+  'crawler',
+  'intermediary',
+  'unknown',
+];
+
+function resolveTokenClass(
+  verdict: AgentVerdict | undefined,
+  tokenClasses: Readonly<Record<string, TokenClass>> | undefined,
+): TokenClass | 'unknown' {
+  if (!verdict) return 'unknown';
+  if (verdict.token_class !== undefined)
+    return tokenClassValues.includes(verdict.token_class) ? verdict.token_class : 'unknown';
+  return classifyTokenList(verdict.claimed.uaTokens, tokenClasses ?? defaultTokenClasses);
+}
 
 /** Pure, bounded GA4 event labels. No raw claims, request data or diagnostic reasons. */
 export function visitorLabels({
   verdict,
+  diagnostic,
   browserClass,
   browserPhase,
   browserAgent,
   browserAgentClaim,
+  tokenClasses,
 }: VisitorLabelsInput = {}): VisitorLabels {
   const verification = verdict?.verification ?? '-';
   const verified = verification === 'signature_valid' || verification === 'ip_match';
@@ -82,28 +112,52 @@ export function visitorLabels({
               ? 'ua_token'
               : 'none'
         : '-';
+  const tokenClass = resolveTokenClass(verdict, tokenClasses);
+  const crawlerOrFetcher = tokenClass === 'crawler' || tokenClass === 'fetcher';
   let type: VisitorType;
   if (verification === 'signature_invalid') type = 'bot_spoofed';
+  else if (
+    verification === 'ip_mismatch' &&
+    verdict?.ipTrusted === true &&
+    verdict.ipListsFresh === true
+  )
+    type = 'bot_spoofed';
   else if (verified) {
     // Infrastructure proves its platform identity; the downstream agent remains unknown.
+    // Verified WBA/Poppy signatures follow purpose; IP-verified fetchers and crawlers are crawler_verified.
     type =
-      purpose === 'crawler'
-        ? 'crawler_verified'
-        : purpose === 'intermediary'
-          ? 'automation_verified'
+      purpose === 'intermediary'
+        ? 'automation_verified'
+        : purpose === 'crawler' || (verification === 'ip_match' && crawlerOrFetcher)
+          ? 'crawler_verified'
           : 'agent_verified';
   } else if (browser === 'automated') type = 'bot_automation';
   else if (
+    verification === 'ip_mismatch' ||
     browser === 'declared_agent' ||
     claim === 'ua_token' ||
     claim === 'signature_agent' ||
     claim === 'poppy_session'
-  )
-    type = 'agent_unverified';
-  else if (browser === 'suspicious') type = 'bot_suspicious';
+  ) {
+    // Unverified browser declarations, WBA/Poppy claims, agent tokens and unmapped UA claims stay
+    // agent_unverified; pure UA claims with explicit crawler/fetcher class become crawler_unverified.
+    type =
+      browser !== 'declared_agent' && claim === 'ua_token' && crawlerOrFetcher
+        ? 'crawler_unverified'
+        : 'agent_unverified';
+  } else if (browser === 'suspicious') type = 'bot_suspicious';
   else if (browser === 'human') type = 'human';
-  else type = 'pending';
-  const suffix = [verification, purpose, claim, browser, phase].join('|');
+  else type = 'unclassified';
+  const safeDiagnostic = [
+    'pair_unavailable',
+    'feed_unavailable',
+    'service_unavailable',
+    'config_suspect',
+    'rejected',
+  ].includes(diagnostic ?? '')
+    ? diagnostic
+    : undefined;
+  const suffix = [safeDiagnostic ?? verification, purpose, claim, browser, phase].join('|');
   const candidate = verified ? verdict?.verified?.operator : marker;
   // Operators are trusted configuration, but an arbitrary configured string is not an analytics label.
   const operator =

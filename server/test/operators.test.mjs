@@ -854,3 +854,53 @@ for (const { name, identity } of operators.filter((o) => o.purpose === 'intermed
     }
   });
 }
+
+test('per-entry purposes reject missing provenance and invalid mapping values', () => {
+  const base = entry('https://user-bot.middle.network');
+  const policy = { sources: ['https://middle.network/bot/'], checked: '2026-12-04' };
+  for (const purposes of [
+    { checked: policy.checked },
+    { sources: policy.sources },
+    { ...policy, ipLists: { feed: 'invalid' } },
+    { ...policy, uaTokens: { Bot: 'invalid' } },
+  ]) {
+    assert.throws(() => verifierWith({ registry: [{ ...base, purposes }] }), TypeError);
+  }
+});
+
+for (const [identity, other] of [
+  ['https://user-bot.middle.network', 'https://check-bot.middle.network'],
+  ['https://check-bot.middle.network', 'https://user-bot.middle.network'],
+]) {
+  test('MiddleNetwork keys stay scoped to identity, cold and warm: ' + identity, async () => {
+    const { fetcher } = network();
+    const verifier = verifierWith({ fetcher });
+    const wrong = () =>
+      request(JSON.stringify(identity), labelled({ label: 's', identity, key: keys.get(other) }));
+    const forged = () =>
+      request(
+        JSON.stringify(identity),
+        labelled({
+          label: 's',
+          identity,
+          key: { ...keys.get(other), keyid: keys.get(identity).keyid },
+        }),
+      );
+    assert.notEqual((await verifier.verify(wrong())).verification, 'signature_valid');
+    assert.equal((await verifier.verify(forged())).verification, 'signature_invalid');
+    await verifier.warm();
+    for (const owner of [identity, other]) {
+      const valid = await verifier.verify(
+        request(JSON.stringify(owner), labelled({ label: 's', identity: owner })),
+      );
+      assert.equal(valid.verification, 'signature_valid');
+      assert.equal(
+        visitorLabels({ verdict: valid }).vv_type,
+        owner.includes('user-bot') ? 'agent_verified' : 'crawler_verified',
+      );
+    }
+    assert.notEqual((await verifier.verify(wrong())).verification, 'signature_valid');
+    assert.equal((await verifier.verify(forged())).verification, 'signature_invalid');
+    verifier.close();
+  });
+}

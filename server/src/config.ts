@@ -8,6 +8,7 @@ import type {
   IpList,
   PurposePolicy,
   RegistryEvidence,
+  TokenClass,
 } from './types.js';
 
 function registryEvidence(value: readonly RegistryEvidence[] | undefined) {
@@ -69,8 +70,28 @@ function purposePolicy(value: PurposePolicy | undefined): PurposePolicy | undefi
   };
 }
 
+function tokenClassesPolicy(
+  value: Readonly<Record<string, TokenClass>> | undefined,
+): Readonly<Record<string, TokenClass>> | undefined {
+  if (value === undefined) return;
+  const valid = (kind: unknown) =>
+    ['agent', 'fetcher', 'crawler', 'intermediary'].includes(kind as string);
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    Array.isArray(value) ||
+    Object.entries(value).length > 64 ||
+    Object.entries(value).some(([key, kind]) => !key.length || key.length > 128 || !valid(kind))
+  )
+    throw new TypeError('Invalid token class mapping');
+  return { ...value };
+}
+
 function httpsUrl(value: unknown): void {
   if (typeof value !== 'string' || value.length > 2048) throw new TypeError('Invalid registry URL');
+  // Validate the original identity before WHATWG URL can repair malformed input.
+  if (!/^https:\/\/[^/\\?#@\s\x00-\x20\x7f-\x9f]+(?:[/?][^\\#\s\x00-\x20\x7f-\x9f]*)?$/.test(value))
+    throw new TypeError('Invalid registry URL');
   const url = new URL(value);
   if (
     url.protocol !== 'https:' ||
@@ -218,6 +239,13 @@ export function validateConfig(options: VerifierOptions) {
         (typeof list.service !== 'string' || !list.service.length || list.service.length > 128)
       )
         throw new TypeError('Invalid SAIL service');
+      if (list.complete !== undefined && typeof list.complete !== 'boolean')
+        throw new TypeError('Invalid complete IP list flag');
+      if (list.complete) {
+        if (!list.uaTokens?.length || typeof list.checked !== 'string' || !list.checked.length)
+          throw new TypeError('Complete IP list requires tokens and provenance');
+        httpsUrl(list.source);
+      }
       httpsUrl(list.url);
       urls.add(list.url);
       return { ...list, uaTokens: list.uaTokens ? [...list.uaTokens] : undefined };
@@ -226,6 +254,7 @@ export function validateConfig(options: VerifierOptions) {
       ...operator,
       evidence: registryEvidence(operator.evidence),
       purposes: purposePolicy(operator.purposes),
+      tokenClasses: tokenClassesPolicy(operator.tokenClasses),
       ipLists,
       reverseDns,
       staticPrefixes: operator.staticPrefixes ? [...operator.staticPrefixes] : undefined,
@@ -256,7 +285,10 @@ export function validateConfig(options: VerifierOptions) {
     throw new TypeError('Invalid Poppy replayStore');
   if (options.poppy?.enabled && !options.fetcher)
     throw new TypeError('Poppy requires an injected fetcher');
+  if (options.flagSpoofedClaims !== undefined && typeof options.flagSpoofedClaims !== 'boolean')
+    throw new TypeError('Invalid flagSpoofedClaims');
   return {
+    flagSpoofedClaims: options.flagSpoofedClaims === true,
     poppy: options.poppy?.enabled === true,
     poppyReplayStore: options.poppy?.replayStore,
     maxLifetimeSeconds,

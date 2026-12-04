@@ -1,6 +1,6 @@
 {
   "name": "visitor-verdict-server",
-  "version": "0.6.1",
+  "version": "0.8.2",
   "private": true,
   "type": "module",
   "engines": {
@@ -33,6 +33,7 @@
   "files": [
     "dist",
     "README.md",
+    "CONTRACT.md",
     "DESIGN.md",
     "LICENSE"
   ]

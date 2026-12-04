@@ -10,9 +10,9 @@ import { Failure, failure } from './errors.js';
 import { checkContext, selectOutcome } from './policy.js';
 import { evaluateSignature } from './signature.js';
 import { ReverseDnsVerifier } from './rdns.js';
-import { staticBlocks, ipEvidence, decodeList, decodeSail } from './ip.js';
+import { staticBlocks, ipEvidence, ipMismatch, decodeList, decodeSail } from './ip.js';
 import { publicKeys } from './keys.js';
-import { purposeFor, type DnsPurposeEvidence } from './purpose.js';
+import { purposeFor, tokenClassFor, type DnsPurposeEvidence } from './purpose.js';
 import type {
   AgentRequest,
   AgentVerdict,
@@ -44,14 +44,16 @@ function emptyVerdict(): AgentVerdict {
     signatures: [],
   };
 }
-/** Validate trusted configuration once and create a verifier with an owned cache. */
-export function createVerifier(options: VerifierOptions): AgentVerifier {
+/** Validate trusted configuration once and create a verifier with an owned cache, or a caller-owned cache shared by authority batches. */
+export function createVerifier(options: VerifierOptions, sharedCache?: AgentCache): AgentVerifier {
   const config = validateConfig(options);
-  const cache = new AgentCache(config.fetcher, config.fetchTimeoutMs, {
-    staleMaxSeconds: config.staleMaxSeconds,
-    now: config.now,
-    onRefresh: config.onRefresh,
-  });
+  const cache =
+    sharedCache ??
+    new AgentCache(config.fetcher, config.fetchTimeoutMs, {
+      staleMaxSeconds: config.staleMaxSeconds,
+      now: config.now,
+      onRefresh: config.onRefresh,
+    });
   const poppy = config.poppy
     ? new PoppyVerifier(
         config.registry,
@@ -85,6 +87,8 @@ export function createVerifier(options: VerifierOptions): AgentVerifier {
         publicKeys,
       ]);
     for (const list of operator.ipLists) {
+      if (list.complete)
+        cache.requireComplete(list.url, list.format === 'sail' ? list.service : undefined);
       const kind = list.format === 'sail' ? 'sail' : 'ip';
       targets.set(kind + ':' + list.url, [
         list.url,
@@ -93,6 +97,21 @@ export function createVerifier(options: VerifierOptions): AgentVerifier {
       ]);
     }
   }
+
+  // URL download readiness is separate from this verifier's configured services.
+  // Do not discard shared cache data needed by another verifier.
+  const sailServices = new Map<string, Set<string>>();
+  for (const op of config.registry)
+    for (const list of op.ipLists)
+      if (list.format === 'sail') {
+        const names = sailServices.get(list.url) ?? new Set<string>();
+        names.add(list.service!);
+        sailServices.set(list.url, names);
+      }
+  const sailReady = (url: string, now: number) =>
+    [...(sailServices.get(url) ?? [])].every(
+      (name) => cache.serviceStatus(url, name, now).available,
+    );
 
   const isIntermediary = (verified: NonNullable<AgentVerdict['verified']>) =>
     config.registry.some(
@@ -105,6 +124,7 @@ export function createVerifier(options: VerifierOptions): AgentVerifier {
     signal: AbortSignal,
     cacheOnly: boolean,
     deadlineAt: number,
+    admission?: VerifyOptions,
   ): Promise<AgentVerdict> {
     let presented = false;
     const directoryLoads = new Map<string, { fetched: boolean }>();
@@ -131,16 +151,16 @@ export function createVerifier(options: VerifierOptions): AgentVerifier {
       const identities = claims.agent.legacy
         ? [claims.agent.legacy]
         : [...claims.agent.identities.values()];
-      const trusted = identities.some((identity) =>
-        config.registry.some((o) => o.signatureAgent === identity),
-      );
-      if (
-        claims.agent.values.length &&
-        !trusted &&
-        !presented &&
-        !(poppy && h.has('poppy-session'))
-      )
-        throw new Failure('untrusted_signature_agent', true);
+      const bareIdentity =
+        identities.length &&
+        identities.every((id) => id === identities[0]) &&
+        (claims.agent.legacy || claims.agent.identities.size === claims.agent.members?.size) &&
+        config.registry.some((o) => o.signatureAgent === identities[0])
+          ? identities[0]
+          : undefined;
+      const hasAgent = !!field(h, 'signature-agent');
+      if (hasAgent && !verdict.claimed.signatureAgents.length)
+        verdict.claimed.signatureAgents = ['(non-string)'];
       if (poppy && h.has('poppy-session')) verdict.claimed.poppySession = true;
       if (presented) {
         if (!field(h, 'signature') || !field(h, 'signature-input'))
@@ -156,23 +176,47 @@ export function createVerifier(options: VerifierOptions): AgentVerifier {
           if (Array.isArray(member[0]) && member[0].length > 32)
             throw new Failure('too_many_components');
         for (const label of labels) {
-          const evaluation = await evaluateSignature(label, inputs, sigs, {
-            context,
-            headers: h,
-            agent: claims.agent,
-            registry: config.registry,
-            cache,
-            now,
-            signal,
-            nonceStore: config.nonceStore,
-            nonceTimeoutMs: config.fetchTimeoutMs,
-            fields: { inputs: parsedInputs, signatures: parsedSignatures, agent: claims.agent },
-            maxLifetimeSeconds: config.maxLifetimeSeconds,
-            cacheOnly,
-            secure: input.secure,
-            directoryLoads,
-          });
+          const evaluation =
+            admission?.signatureFilter && !admission.signatureFilter(label)
+              ? {
+                  result: { label, result: 'none' as const, reason: 'unsupported_component' },
+                  verified: undefined,
+                }
+              : admission?.isReplay?.(label)
+                ? {
+                    result: { label, result: 'none' as const, reason: 'replay' },
+                    verified: undefined,
+                  }
+                : await evaluateSignature(label, inputs, sigs, {
+                    context,
+                    headers: h,
+                    agent: claims.agent,
+                    registry: config.registry,
+                    cache,
+                    now,
+                    signal,
+                    nonceStore: config.nonceStore,
+                    nonceTimeoutMs: config.fetchTimeoutMs,
+                    fields: {
+                      inputs: parsedInputs,
+                      signatures: parsedSignatures,
+                      agent: claims.agent,
+                    },
+                    maxLifetimeSeconds: config.maxLifetimeSeconds,
+                    cacheOnly,
+                    secure: input.secure,
+                    directoryLoads,
+                  });
           if (signal.aborted) throw new Failure('deadline_exceeded', true);
+          // Admission is synchronous so adapters can atomically commit verified bytes.
+          if (
+            evaluation.verified &&
+            admission?.acceptSignature &&
+            !admission.acceptSignature(label, evaluation.verified)
+          ) {
+            evaluation.verified = undefined;
+            evaluation.result = { label, result: 'none', reason: 'replay' };
+          }
           verdict.signatures.push(evaluation.result);
           // A valid direct identity wins over a valid intermediary (signing infrastructure),
           // so infrastructure is never reported in place of the agent that also signed.
@@ -192,17 +236,22 @@ export function createVerifier(options: VerifierOptions): AgentVerifier {
       const onlyIgnored =
         verdict.signatures.length > 0 &&
         verdict.signatures.every((s) => s.reason === 'ignored_non_wba');
-      if (!claims.agent.values.length || trusted || onlyIgnored) {
+      const bareAllowed = !hasAgent || !!bareIdentity || onlyIgnored;
+      const ipRegistry =
+        bareIdentity && !onlyIgnored
+          ? config.registry.filter((o) => o.signatureAgent === bareIdentity)
+          : config.registry;
+      if (bareAllowed) {
         const evidence = await ipEvidence(
           input.clientIp,
           claims.uaTokens,
-          config.registry,
+          ipRegistry,
           cache,
           now,
           staticRanges,
           cacheOnly,
         );
-        verdict.ip = evidence.ip;
+        if (input.ipTrusted !== false) verdict.ip = evidence.ip;
         if (evidence.shared) verdict.evidence = [...(verdict.evidence ?? []), 'shared_ip_range'];
         ipUnavailable = evidence.unavailable;
         ipCacheMiss = evidence.cacheMiss === true;
@@ -210,6 +259,7 @@ export function createVerifier(options: VerifierOptions): AgentVerifier {
           !verdict.ip &&
           !verdict.verified &&
           rdns &&
+          input.ipTrusted !== false &&
           !cacheOnly &&
           !(poppy && h.has('poppy-session'))
         ) {
@@ -247,6 +297,10 @@ export function createVerifier(options: VerifierOptions): AgentVerifier {
           verdict.verified !== undefined && isIntermediary(verdict.verified),
         ),
       );
+      if (!bareAllowed && !presented) {
+        verdict.verification = 'none';
+        verdict.reason = 'untrusted_signature_agent';
+      }
       if (verdict.reason === 'ip_evidence_unavailable' && ipCacheMiss)
         verdict.reason = 'cache_miss';
       if (verdict.verification === 'ip_match') {
@@ -264,6 +318,28 @@ export function createVerifier(options: VerifierOptions): AgentVerifier {
           verdict.reason = 'reverse_dns_not_confirmed';
         }
       }
+      if (
+        config.flagSpoofedClaims &&
+        bareAllowed &&
+        ((!h.has('signature') && !h.has('signature-input')) || onlyIgnored) &&
+        !(poppy && h.has('poppy-session')) &&
+        !verdict.verified
+      ) {
+        const mismatch = await ipMismatch(
+          input.clientIp,
+          claims.uaTokens,
+          ipRegistry,
+          cache,
+          config.now(),
+          staticRanges,
+        );
+        if (mismatch) {
+          verdict.verification = 'ip_mismatch';
+          verdict.reason = 'official_ip_range_mismatch';
+          verdict.ipTrusted = input.ipTrusted !== false;
+          verdict.ipListsFresh = mismatch.fresh;
+        }
+      }
     } catch (error) {
       const f = failure(error);
       verdict.verification = 'none';
@@ -271,6 +347,7 @@ export function createVerifier(options: VerifierOptions): AgentVerifier {
       verdict.verified = undefined;
     }
     verdict.agent_purpose = purposeFor(verdict, config.registry, dnsPurpose);
+    verdict.token_class = tokenClassFor(verdict, config.registry, dnsPurpose);
     return verdict;
   }
 
@@ -295,6 +372,7 @@ export function createVerifier(options: VerifierOptions): AgentVerifier {
           controller.signal,
           options?.cacheOnly === true,
           started + config.deadlineMs,
+          options,
         );
         const result = await Promise.race([work, deadline]);
         if (performance.now() - started >= config.deadlineMs) {
@@ -325,21 +403,34 @@ export function createVerifier(options: VerifierOptions): AgentVerifier {
       );
       const result: WarmResult = { ok: [], failed: [] };
       jobs.forEach(([url, kind, decode], i) => {
-        result[results[i].status === 'fulfilled' ? 'ok' : 'failed'].push(url);
+        result[
+          results[i].status === 'fulfilled' && (kind !== 'sail' || sailReady(url, now))
+            ? 'ok'
+            : 'failed'
+        ].push(url);
         if (options?.refreshAhead === true) cache.keepWarm(url, kind, decode);
       });
       return result;
     },
     close(): void {
-      cache.close();
+      if (!sharedCache) cache.close();
     },
     status() {
-      return cache.status([...targets.values()].map(([url, kind]) => [url, kind]));
+      const result = cache.status([...targets.values()].map(([url, kind]) => [url, kind]));
+      for (const [url, kind] of targets.values())
+        if (
+          kind === 'sail' &&
+          !sailReady(url, config.now()) &&
+          cache.status([[url, kind]]).ipLists.loaded
+        )
+          result.ipLists.loaded--;
+      return result;
     },
   };
 }
 export { visitorLabels } from './labels.js';
 export { serverAgentTokens } from './server-tokens.js';
+export { defaultTokenClasses, tokenClassesFor } from './registry-token-classes.js';
 export type { VisitorType, VisitorLabelsInput, VisitorLabels, BrowserAgent } from './labels.js';
 
 export { MemoryNonceStore } from './replay.js';

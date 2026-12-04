@@ -12,6 +12,8 @@ export interface AgentRequest {
   host: string;
   headers: HeadersInput;
   clientIp?: string;
+  /** Adapter-established client IP; defaults to true for direct connections. */
+  ipTrusted?: boolean;
   /** External transport security from a trusted adapter; false makes WBA context insufficient. */
   secure?: boolean;
   /** Disable weak diagnostics behind stripping proxies or privacy/enterprise policies. */
@@ -46,9 +48,19 @@ export interface Operator {
   reverseDns?: readonly ReverseDnsRule[];
   /** Documented product purpose, applied only after operator verification. */
   purposes?: PurposePolicy;
+  /** Documented product class per UA token, derived from operator docs (never guessed by name). */
+  tokenClasses?: Readonly<Record<string, TokenClass>>;
   /** Provenance of individual registry claims; descriptive, never a verification bypass. */
   evidence?: readonly RegistryEvidence[];
 }
+/**
+ * Explicit product class of a recognized UA token or verified evidence:
+ * `agent` = interactive browser/agent that can browse and convert;
+ * `fetcher` = user-directed page downloader (labelled as `crawler_*`);
+ * `crawler` = automated web crawler/indexer (labelled as `crawler_*`);
+ * `intermediary` = signing infrastructure acting for other parties (`automation_verified`).
+ */
+export type TokenClass = 'agent' | 'fetcher' | 'crawler' | 'intermediary';
 /** Documented operator facts, observed wire behavior, or explicitly inferred mappings. */
 export interface RegistryEvidence {
   level: 'documented' | 'observed' | 'inferred';
@@ -76,6 +88,10 @@ export interface PurposePolicy {
 export interface IpList {
   name: string;
   url: string;
+  /** Published as complete for these UA tokens; never inferred from a positive match. */
+  complete?: boolean;
+  source?: string;
+  checked?: string;
   uaTokens?: readonly string[];
   /** SAIL is a schema-specific TOML feed; other feeds are JSON. */
   format?: 'json' | 'sail';
@@ -95,10 +111,22 @@ export interface AgentVerdict {
   /** Weak local diagnostics; never identity or verification evidence. */
   evidence?: readonly ('header_mismatch' | 'shared_ip_range')[];
   agent_purpose: AgentPurpose;
+  /** Effective documented token class for the winning evidence or claimed UA tokens. */
+  token_class?: TokenClass | 'unknown';
   claimed: { uaTokens: string[]; signatureAgents: string[]; poppySession?: boolean };
   poppy?: import('./poppy.js').PoppyResult;
-  verification: 'signature_valid' | 'signature_invalid' | 'no_signature' | 'ip_match' | 'none';
+  verification:
+    | 'signature_valid'
+    | 'signature_invalid'
+    | 'no_signature'
+    | 'ip_match'
+    | 'ip_mismatch'
+    | 'none';
   reason: string;
+  /** Trust in the transport IP used for negative range evidence. */
+  ipTrusted?: boolean;
+  /** Every operator IP feed has a successful last refresh, within two hours (60 s future skew allowed). */
+  ipListsFresh?: boolean;
   verified?: {
     operator: string;
     method: 'signature' | 'ip' | 'rdns' | 'poppy';
@@ -124,6 +152,8 @@ export interface SignatureResult {
 }
 /** Construction-time configuration. Clock values are Unix seconds. */
 export interface VerifierOptions {
+  /** Opt into negative evidence from complete operator IP lists; default false. */
+  flagSpoofedClaims?: boolean;
   /** Poppy replay defaults to one local verifier; inject shared atomic storage for replicas. */
   poppy?: { enabled: boolean; replayStore?: NonceStore };
   registry: Registry;
@@ -157,7 +187,7 @@ export interface AgentVerifier {
 }
 /** Aggregate in-memory cache health. Times are Unix seconds; null means no refresh has completed. */
 export interface VerifierStatus {
-  directories: { loaded: number; total: number };
+  directories: { loaded: number; total: number; stale?: number };
   ipLists: { loaded: number; total: number };
   lastRefreshOk: boolean | null;
   lastRefreshAt: number | null;
@@ -173,6 +203,12 @@ export interface RefreshEvent {
 }
 /** Per-request behavior; configuration and network targets remain construction-time options. */
 export interface VerifyOptions {
+  /** Transport adapters may exclude unsupported candidates; dictionaries stay intact for nested coverage. */
+  signatureFilter?: (label: string) => boolean;
+  /** Exclude a previously verified candidate before cryptographic work; no effect on its peers. */
+  isReplay?: (label: string) => boolean;
+  /** Atomic synchronous admission after policy and cryptography, before outcome selection. */
+  acceptSignature?: (label: string, verified: NonNullable<AgentVerdict['verified']>) => boolean;
   /**
    * Use only trusted cached documents and static ranges. Misses refresh in the background and
    * return none/cache_miss without waiting. DNS and external replay-store calls are not made. MemoryNonceStore is supported.

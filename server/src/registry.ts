@@ -1,5 +1,6 @@
 import { additionalOperators } from './registry-extra.js';
 import { purposePolicies } from './registry-purposes.js';
+import { tokenClassPolicies } from './registry-token-classes.js';
 import type { Registry } from './types.js';
 const googleCommonTokens = [
   'Googlebot',
@@ -13,6 +14,7 @@ const googleCommonTokens = [
   'Google-CloudVertexBot',
 ];
 const googleFetcherTokens = [
+  'APIs-Google',
   'Google-GeminiNotebook',
   'Google-NotebookLM',
   'Gemini-Deep-Research',
@@ -123,12 +125,36 @@ const operators: Registry = [
     ipLists: [
       {
         name: 'chatgpt-user',
+        complete: true,
+        source: 'https://developers.openai.com/api/docs/bots',
+        checked: '2026-11-24',
         url: 'https://openai.com/chatgpt-user.json',
         uaTokens: ['ChatGPT-User'],
       },
-      { name: 'searchbot', url: 'https://openai.com/searchbot.json', uaTokens: ['OAI-SearchBot'] },
-      { name: 'gptbot', url: 'https://openai.com/gptbot.json', uaTokens: ['GPTBot'] },
-      { name: 'adsbot', url: 'https://openai.com/adsbot.json', uaTokens: ['OAI-AdsBot'] },
+      {
+        name: 'searchbot',
+        complete: true,
+        source: 'https://developers.openai.com/api/docs/bots',
+        checked: '2026-11-24',
+        url: 'https://openai.com/searchbot.json',
+        uaTokens: ['OAI-SearchBot'],
+      },
+      {
+        name: 'gptbot',
+        complete: true,
+        source: 'https://developers.openai.com/api/docs/bots',
+        checked: '2026-11-24',
+        url: 'https://openai.com/gptbot.json',
+        uaTokens: ['GPTBot'],
+      },
+      {
+        name: 'adsbot',
+        complete: true,
+        source: 'https://developers.openai.com/api/docs/bots',
+        checked: '2026-11-24',
+        url: 'https://openai.com/adsbot.json',
+        uaTokens: ['OAI-AdsBot'],
+      },
     ],
   },
   {
@@ -167,7 +193,11 @@ const operators: Registry = [
     allowKidAlias: true,
     reverseDns: [
       {
-        uaTokens: ['Google-Agent', ...googleFetcherTokens],
+        // APIs-Google is verified only by the Google-operated IP feed.
+        uaTokens: [
+          'Google-Agent',
+          ...googleFetcherTokens.filter((token) => token !== 'APIs-Google'),
+        ],
         suffixes: ['google.com'],
         source:
           'https://developers.google.com/crawling/docs/crawlers-fetchers/verify-google-requests',
@@ -388,6 +418,7 @@ export const defaultRegistry: Registry = operators.map((operator) => ({
           : 'Claim-only attribution; the linked source does not establish a verification method.',
     },
   ],
-  // Per-identity purposes (one operator, several signing identities) win over the operator-wide policy.
+  // Per-identity policy replaces the entire operator-wide policy.
   purposes: operator.purposes ?? purposePolicies[operator.operator],
+  tokenClasses: operator.tokenClasses ?? tokenClassPolicies[operator.operator],
 }));

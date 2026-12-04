@@ -1,12 +1,28 @@
+import { createHash } from 'node:crypto';
+import { prefixPolicy, type ShrinkCandidate } from './prefix-policy.js';
 import { parseSail } from './sail.js';
 import { Failure, failure } from './errors.js';
 import type { Fetcher, RefreshEvent, VerifierStatus } from './types.js';
 
 export type DocumentKind = 'directory' | 'ip' | 'sail';
+interface LogicalState {
+  at?: number;
+  ok: boolean;
+  staleUntil: number;
+  candidate?: ShrinkCandidate;
+}
 interface Entry {
+  rawDirectory?: unknown;
+  startupRevalidate?: boolean;
+  coldFailures?: number;
+  candidate?: ShrinkCandidate;
+  services?: Map<string, LogicalState>;
   data?: unknown;
   /** Fetch time, soft expiry (serve as fresh) and hard expiry (serve while revalidating). */
   fetched: number;
+  /** Completion time of the last validated HTTPS refresh; never advanced by cache reads/failures. */
+  lastSuccessfulRefreshAt?: number;
+  lastRefreshOk?: boolean;
   until: number;
   staleUntil: number;
   cooldown: number;
@@ -103,8 +119,11 @@ export type LoadMode =
   | 'ahead'
   | 'cached'
   | 'cached-forced'
-  | 'mismatch';
+  | 'mismatch'
+  | 'claim';
 export interface CacheOptions {
+  /** Startup/refresh-ahead I/O budget; request loads retain their own timeout. */
+  backgroundTimeoutMs?: number;
   /** Hard maximum age of retained data since its fetch; 0 disables stale serving. */
   staleMaxSeconds?: number;
   /** Clock in Unix seconds for refresh-ahead timers. */
@@ -124,6 +143,8 @@ function lead(entry: Entry): number {
 }
 export class AgentCache {
   private entries = new Map<string, Entry>();
+  private completeIp = new Set<string>();
+  private completeSail = new Map<string, Set<string>>();
   private ahead = new Map<string, AheadJob>();
   private closed = false;
   private staleMaxSeconds: number;
@@ -131,6 +152,7 @@ export class AgentCache {
   private lastRefreshOk: boolean | null = null;
   private lastRefreshAt: number | null = null;
   private onRefresh?: (event: RefreshEvent) => void;
+  private backgroundTimeoutMs: number;
   constructor(
     private fetcher: Fetcher,
     private timeoutMs: number,
@@ -139,24 +161,116 @@ export class AgentCache {
     this.staleMaxSeconds = options.staleMaxSeconds ?? 0;
     this.now = options.now ?? (() => Date.now() / 1000);
     this.onRefresh = options.onRefresh;
+    this.backgroundTimeoutMs = options.backgroundTimeoutMs ?? 4000;
+  }
+
+  /** Only validated public source documents; never serialize imported KeyObjects. */
+  directorySnapshot() {
+    return {
+      v: 1,
+      entries: [...this.entries].flatMap(([key, e]) =>
+        key.startsWith('directory:') && e.rawDirectory !== undefined && this.clock() < e.staleUntil
+          ? [
+              [
+                key.slice(10),
+                e.rawDirectory,
+                e.fetched,
+                e.until,
+                e.staleUntil,
+                e.lastSuccessfulRefreshAt,
+                e.lastRefreshOk,
+              ],
+            ]
+          : [],
+      ),
+    };
+  }
+
+  /** Restore only configured sources, revalidating documents and preserving absolute age. */
+  restoreDirectories(value: unknown, decoders: ReadonlyMap<string, (data: unknown) => unknown>) {
+    const data = value as { v?: number; entries?: unknown[] };
+    if (data?.v !== 1 || !Array.isArray(data.entries) || data.entries.length > DIRECTORY_CACHE_SIZE)
+      throw new Failure('invalid_directory', true);
+    const now = this.clock();
+    const restored = new Map<string, Entry>();
+    for (const row of data.entries) {
+      if (
+        !Array.isArray(row) ||
+        row.length !== 7 ||
+        typeof row[0] !== 'string' ||
+        ![row[2], row[3], row[4], row[5]].every(Number.isFinite) ||
+        typeof row[6] !== 'boolean' ||
+        row[2] > now + 300 ||
+        row[3] < row[2] ||
+        row[4] < row[3]
+      )
+        throw new Failure('invalid_directory', true);
+      const decode = decoders.get(row[0]);
+      const end = Math.min(row[4], row[2] + this.staleMaxSeconds);
+      if (!decode || this.staleMaxSeconds <= 0 || now >= end) continue;
+      const decoded = decode(row[1]);
+      const e: Entry = { until: 0, staleUntil: 0, fetched: 0, cooldown: 0 };
+      Object.assign(e, {
+        data: decoded,
+        rawDirectory: row[1],
+        fetched: row[2],
+        until: Math.min(row[3], end),
+        startupRevalidate: true,
+        staleUntil: end,
+        lastSuccessfulRefreshAt: row[5],
+        lastRefreshOk: row[6],
+        cooldown: 0,
+      });
+      restored.set('directory:' + row[0], e);
+    }
+    for (const [key, e] of restored) this.entries.set(key, e);
   }
 
   status(targets: readonly (readonly [string, DocumentKind])[]): VerifierStatus {
     const now = this.clock();
     const directories = { loaded: 0, total: 0 };
+    let stale = 0;
     const ipLists = { loaded: 0, total: 0 };
     for (const [url, kind] of targets) {
       const count = kind === 'directory' ? directories : ipLists;
       count.total++;
       const entry = this.entries.get(kind + ':' + url);
-      if (entry?.data !== undefined && now < entry.staleUntil) count.loaded++;
+      if (entry?.data !== undefined && now < entry.staleUntil) {
+        count.loaded++;
+        if (
+          kind === 'directory' &&
+          (now >= entry.until || entry.startupRevalidate) &&
+          entry.lastRefreshOk === false
+        )
+          stale++;
+      }
     }
     return {
-      directories,
+      directories: { ...directories, ...(stale ? { stale } : {}) },
       ipLists,
       lastRefreshOk: this.lastRefreshOk,
       lastRefreshAt: this.lastRefreshAt,
     };
+  }
+
+  successfulRefreshAt(url: string, kind: DocumentKind): number | undefined {
+    return this.entries.get(kind + ':' + url)?.lastSuccessfulRefreshAt;
+  }
+
+  /** SAIL download is single-flight; evidence and LKG age are per logical service. */
+  serviceStatus(url: string, service: string, now: number) {
+    const state = this.entries.get('sail:' + url)?.services?.get(service);
+    return { at: state?.at, ok: state?.ok === true, available: !!state && now < state.staleUntil };
+  }
+
+  /** Trusted registry policy: completeness guards apply only to configured complete lists. */
+  requireComplete(url: string, service?: string): void {
+    if (service === undefined) this.completeIp.add(url);
+    else {
+      const services = this.completeSail.get(url) ?? new Set<string>();
+      services.add(service);
+      this.completeSail.set(url, services);
+    }
   }
 
   private refreshed(
@@ -207,22 +321,41 @@ export class AgentCache {
     now: number,
     decode: (data: unknown) => T,
     mode: LoadMode = 'request',
-    trace?: { fetched: boolean },
+    trace?: { fetched: boolean; successfulRefreshAt?: number; refreshOk?: boolean },
   ): Promise<T> {
     const cacheKey = kind + ':' + url;
     const entry = this.touch(cacheKey, kind);
     const force = mode === 'forced' || mode === 'cached-forced' || mode === 'mismatch';
-    const cacheOnly = mode === 'cached' || mode === 'cached-forced';
+    const cacheOnly = mode === 'cached' || mode === 'cached-forced' || mode === 'claim';
     const request = mode === 'request' || mode === 'cached';
     const usable = entry.data !== undefined && now < entry.staleUntil;
-    if ((request || mode === 'warm') && usable && now < entry.until) return entry.data as T;
+    if (mode === 'claim' && usable) {
+      if (trace) trace.successfulRefreshAt = entry.lastSuccessfulRefreshAt;
+      if (trace) trace.refreshOk = entry.lastRefreshOk === true;
+      if (
+        (entry.lastSuccessfulRefreshAt === undefined ||
+          !Number.isFinite(entry.lastSuccessfulRefreshAt) ||
+          now + 60 < entry.lastSuccessfulRefreshAt ||
+          now - entry.lastSuccessfulRefreshAt >= 600) &&
+        !entry.flight &&
+        !entry.forcedFlight &&
+        now >= entry.cooldown
+      ) {
+        entry.cooldown = now + COOLDOWN_SECONDS;
+        entry.flight = this.refresh(url, kind, now, entry, decode, 'flight', mode);
+        entry.flight.catch(() => {});
+      }
+      return entry.data as T;
+    }
+    if ((request || mode === 'warm') && usable && now < entry.until && !entry.startupRevalidate)
+      return entry.data as T;
     const pending = force
       ? (entry.forcedFlight ?? entry.flight)
       : (entry.flight ?? entry.forcedFlight);
     if (request && usable) {
       // Stale-while-revalidate: serve the last valid document while one refresh runs.
       if (!pending && now >= entry.cooldown) {
-        entry.flight = this.refresh(url, kind, now, entry, decode, 'flight');
+        entry.flight = this.refresh(url, kind, now, entry, decode, 'flight', mode);
         entry.flight.catch(() => {});
       }
       return entry.data as T;
@@ -240,7 +373,7 @@ export class AgentCache {
     }
     if (force) entry.cooldown = now + COOLDOWN_SECONDS;
     const slot = force ? 'forcedFlight' : 'flight';
-    entry[slot] = this.refresh(url, kind, now, entry, decode, slot);
+    entry[slot] = this.refresh(url, kind, now, entry, decode, slot, mode);
     if (cacheOnly) {
       entry[slot].catch(() => {});
       throw new Failure('cache_miss', true);
@@ -310,21 +443,109 @@ export class AgentCache {
     entry: Entry,
     decode: (data: unknown) => T,
     slot: 'flight' | 'forcedFlight',
+    mode: LoadMode,
   ): Promise<T> {
     try {
-      const response = await fetchBounded(url, this.fetcher, kind, this.timeoutMs);
-      const data = decode(response.data);
+      const response = await fetchBounded(
+        url,
+        this.fetcher,
+        kind,
+        mode === 'warm' || mode === 'ahead' ? this.backgroundTimeoutMs : this.timeoutMs,
+      );
+      let data = decode(response.data);
+      const completed = this.clock();
+      const at = Number.isFinite(completed) ? completed : now;
+      const expiry = now + (this.staleMaxSeconds > 0 ? this.staleMaxSeconds : response.ttl);
+      const guard = (next: any, previous: any, candidate?: ShrinkCandidate) =>
+        prefixPolicy(
+          next?.prefixCount ?? 0,
+          previous?.prefixCount,
+          createHash('sha256')
+            .update(
+              JSON.stringify([
+                [...(next?.rules ?? [])].sort(),
+                [...(next?.shared?.rules ?? [])].sort(),
+              ]),
+            )
+            .digest('hex'),
+          at,
+          candidate,
+        );
+      if (kind === 'ip' && this.completeIp.has(url)) {
+        const decision = guard(data, entry.data, entry.candidate);
+        entry.candidate = decision.candidate;
+        if (!decision.accept) throw new Failure('shrink', true);
+      }
+      let partial = false;
+      if (kind === 'sail') {
+        const next = data as Map<string, unknown>;
+        const previous = entry.data as Map<string, unknown> | undefined;
+        const states = entry.services ?? new Map<string, LogicalState>();
+        const merged = new Map(next);
+        const names = new Set([
+          ...next.keys(),
+          ...(previous?.keys() ?? []),
+          ...(this.completeSail.get(url) ?? []),
+        ]);
+        for (const name of names) {
+          const prior = states.get(name);
+          const complete = this.completeSail.get(url)?.has(name);
+          const decision = complete
+            ? guard(next.get(name), previous?.get(name), prior?.candidate)
+            : { accept: next.has(name) };
+          if (decision.accept)
+            states.set(name, {
+              at: Number.isFinite(completed) ? completed : undefined,
+              ok: true,
+              staleUntil: expiry,
+            });
+          else if (!complete) {
+            states.delete(name);
+            merged.delete(name);
+          } else {
+            partial = true;
+            states.set(name, {
+              at: prior?.at,
+              ok: false,
+              staleUntil: prior?.staleUntil ?? 0,
+              candidate: decision.candidate,
+            });
+            if (previous?.has(name) && now < (prior?.staleUntil ?? 0))
+              merged.set(name, previous.get(name));
+            else merged.delete(name);
+          }
+        }
+        entry.services = states;
+        if (!merged.size && this.completeSail.get(url)?.size) throw new Failure('shrink', true);
+        data = merged as T;
+      }
       // A newer document replaces the previous one entirely; removed keys stop verifying.
+      const completedAt = this.clock();
+      entry.lastSuccessfulRefreshAt = Number.isFinite(completedAt) ? completedAt : undefined;
+      entry.lastRefreshOk = !partial;
+      entry.startupRevalidate = false;
       entry.data = data;
+      if (kind === 'directory') entry.rawDirectory = response.data;
+      entry.coldFailures = 0;
       entry.fetched = now;
       const ttl =
         this.staleMaxSeconds > 0 ? Math.min(response.ttl, this.staleMaxSeconds) : response.ttl;
-      entry.until = now + ttl;
+      entry.until = now + (partial ? Math.min(ttl, 600) : ttl);
       entry.staleUntil = this.staleMaxSeconds > 0 ? now + this.staleMaxSeconds : entry.until;
-      this.refreshed(kind, true, now, new URL(url).hostname);
+      this.refreshed(kind, !partial, now, new URL(url).hostname, partial ? 'shrink' : undefined);
       return data;
     } catch (error) {
-      entry.cooldown = now + COOLDOWN_SECONDS;
+      entry.lastRefreshOk = false;
+      for (const state of entry.services?.values() ?? []) state.ok = false;
+      const completed = this.clock();
+      const at = Number.isFinite(completed) ? Math.max(now, completed) : now;
+      const cold = kind === 'directory' && entry.data === undefined;
+      const delays = [1, 2, 4, 8, 16, 30, 60];
+      const retry = cold
+        ? delays[Math.min(entry.coldFailures ?? 0, delays.length - 1)]
+        : COOLDOWN_SECONDS;
+      if (cold) entry.coldFailures = (entry.coldFailures ?? 0) + 1;
+      entry.cooldown = at + retry;
       const f = failure(error);
       this.refreshed(kind, false, now, new URL(url).hostname, f.reason);
       throw f;

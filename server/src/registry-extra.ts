@@ -53,8 +53,12 @@ export const additionalOperators: Operator[] = [
     verifiedByCapture: false,
     checked: '2026-12-02',
     source: 'https://sofya.co/bot',
-    extraUaTokens: ['SofyaBot'],
-    ipLists: [{ name: 'sofyabot', url: 'https://sofya.co/bot/ips.json', uaTokens: ['SofyaBot'] }],
+    extraUaTokens: ['SofyaBot', 'Sofya-User'],
+    ipLists: [
+      { name: 'sofyabot', url: 'https://sofya.co/bot/ips.json', uaTokens: ['SofyaBot'] },
+      // Checked 2026-12-04: HTTP 200, Google-style prefixes JSON, two /32 addresses.
+      { name: 'sofya-user', url: 'https://sofya.co/bot/user-ips.json', uaTokens: ['Sofya-User'] },
+    ],
   },
   {
     operator: 'middlenetwork',

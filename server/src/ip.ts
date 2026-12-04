@@ -4,7 +4,7 @@ import { Failure, failure } from './errors.js';
 import type { Registry, AgentVerdict } from './types.js';
 import type { AgentCache } from './cache.js';
 
-export function compilePrefixes(prefixes: unknown): BlockList {
+export function compilePrefixes(prefixes: unknown): BlockList & { prefixCount: number } {
   if (!Array.isArray(prefixes) || prefixes.length > 8192)
     throw new Failure('invalid_ip_list', true);
   const list = new BlockList();
@@ -27,7 +27,7 @@ export function compilePrefixes(prefixes: unknown): BlockList {
       family === 4 ? 'ipv4' : 'ipv6',
     );
   }
-  return list;
+  return Object.assign(list, { prefixCount: prefixes.length });
 }
 export function decodeList(data: unknown): BlockList {
   return compilePrefixes((data as { prefixes?: unknown })?.prefixes);
@@ -50,6 +50,7 @@ export function decodeSail(data: unknown): Map<string, BlockList & { shared: Blo
       name,
       Object.assign(compilePrefixes(prefixes.filter((prefix) => prefix.exclusive !== false)), {
         shared: compilePrefixes(prefixes.filter((prefix) => prefix.exclusive === false)),
+        prefixCount: prefixes.length,
       }),
     ]),
   );
@@ -95,7 +96,8 @@ export async function ipEvidence(
               .load(list.url, 'sail', now, decodeSail, cacheOnly ? 'cached' : 'request')
               .then((services) => {
                 const block = services.get(list.service!);
-                if (!block) throw new Failure('invalid_sail', true);
+                if (!block || !cache.serviceStatus(list.url, list.service!, now).available)
+                  throw new Failure('invalid_sail', true);
                 if (block.shared.check(ip, isIP(ip) === 4 ? 'ipv4' : 'ipv6')) shared = true;
                 return block;
               })
@@ -117,4 +119,69 @@ export async function ipEvidence(
       (result) => result.status === 'rejected' && failure(result.reason).reason === 'cache_miss',
     ),
   };
+}
+
+/** Negative evidence requires an explicit complete UA mapping and the whole operator union. */
+export async function ipMismatch(
+  ip: string | undefined,
+  ua: string[],
+  registry: Registry,
+  cache: AgentCache,
+  now: number,
+  staticRanges: Map<string, BlockList>,
+): Promise<{ fresh: boolean } | undefined> {
+  if (typeof ip !== 'string' || !isIP(ip)) return;
+  let uncertain = false;
+  for (const operator of registry) {
+    if (
+      !operator.ipLists.some((list) => list.complete && list.uaTokens?.some((t) => ua.includes(t)))
+    )
+      continue;
+    if (staticRanges.get(operator.operator)?.check(ip, isIP(ip) === 4 ? 'ipv4' : 'ipv6')) continue;
+    const results = await Promise.allSettled(
+      operator.ipLists.map(async (list) => {
+        if (list.complete)
+          cache.requireComplete?.(list.url, list.format === 'sail' ? list.service : undefined);
+        const trace: { fetched: boolean; successfulRefreshAt?: number; refreshOk?: boolean } = {
+          fetched: false,
+        };
+        if (list.format === 'sail') {
+          const services = await cache.load(list.url, 'sail', now, decodeSail, 'claim', trace);
+          // Shared ranges also prevent a negative attribution.
+          const block = services.get(list.service!);
+          if (!block || (!block.rules.length && !block.shared.rules.length))
+            throw new Failure('invalid_ip_list', true);
+          const matches =
+            block.check(ip, isIP(ip) === 4 ? 'ipv4' : 'ipv6') ||
+            block.shared.check(ip, isIP(ip) === 4 ? 'ipv4' : 'ipv6');
+          const state = cache.serviceStatus(list.url, list.service!, now);
+          if (!state.available) throw new Failure('invalid_ip_list', true);
+          return { matches, at: state.at, ok: state.ok };
+        }
+        const block = await cache.load(list.url, 'ip', now, decodeList, 'claim', trace);
+        if (!block.rules.length) throw new Failure('invalid_ip_list', true);
+        return {
+          matches: block.check(ip, isIP(ip) === 4 ? 'ipv4' : 'ipv6'),
+          at: trace.successfulRefreshAt,
+          ok: trace.refreshOk,
+        };
+      }),
+    );
+    if (results.length && results.every((r) => r.status === 'fulfilled' && !r.value.matches)) {
+      const fresh = results.every((result) => {
+        const at = result.status === 'fulfilled' ? result.value.at : undefined;
+        return (
+          result.status === 'fulfilled' &&
+          result.value.ok === true &&
+          at !== undefined &&
+          Number.isFinite(at) &&
+          at <= now &&
+          now - at <= 7200
+        );
+      });
+      if (fresh) return { fresh: true };
+      uncertain = true;
+    }
+  }
+  return uncertain ? { fresh: false } : undefined;
 }

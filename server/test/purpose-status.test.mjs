@@ -169,7 +169,7 @@ test('public IP and static verification exports the purpose of the winning evide
   });
   for (const [token, operatorId, expectedPurpose, expectedType] of [
     ['KeenableBot', 'keenable', 'crawler', 'crawler_verified'],
-    ['Keenable-User', 'keenable', 'user_directed', 'agent_verified'],
+    ['Keenable-User', 'keenable', 'user_directed', 'crawler_verified'],
     ['SofyaBot', 'sofya', 'crawler', 'crawler_verified'],
   ]) {
     const v = await keenableSofya.verify({

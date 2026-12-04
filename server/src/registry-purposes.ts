@@ -31,6 +31,7 @@ export const purposePolicies: Record<string, PurposePolicy> = {
       'common-crawlers': 'crawler',
     },
     uaTokens: {
+      'APIs-Google': 'user_directed',
       'Google-Agent': 'user_directed',
       'Google-GeminiNotebook': 'user_directed',
       'Google-NotebookLM': 'user_directed',
@@ -100,8 +101,8 @@ export const purposePolicies: Record<string, PurposePolicy> = {
     checked: '2026-12-02',
   },
   sofya: {
-    ipLists: { sofyabot: 'crawler' },
-    uaTokens: { SofyaBot: 'crawler' },
+    ipLists: { sofyabot: 'crawler', 'sofya-user': 'user_directed' },
+    uaTokens: { SofyaBot: 'crawler', 'Sofya-User': 'user_directed' },
     sources: ['https://sofya.co/bot'],
     checked: '2026-12-02',
   },
