@@ -589,7 +589,7 @@ export async function runContracts(detectorSource) {
       assert.equal(f.window.dataLayer.filter(routes).length, 2, 'Both phases may be sent');
     }
   });
-  await test('CSP-safe GTM template has complete sections, equivalent validation, and only two read permissions', async () => {
+  await test('CSP-safe GTM template has complete sections, equivalent validation, and only scoped read permissions', async () => {
     const tpl = await readFile(new URL('../gtm/templates/vv-current-class.tpl', import.meta.url), 'utf8');
     const sections = Object.fromEntries([...tpl.matchAll(/___([A-Z_]+)___\s*([\s\S]*?)(?=___[A-Z_]+___|$)/g)].map(m => [m[1], m[2].trim()]));
     for (const name of ['TERMS_OF_SERVICE', 'INFO', 'TEMPLATE_PARAMETERS', 'SANDBOXED_JS_FOR_WEB_TEMPLATE', 'WEB_PERMISSIONS', 'TESTS', 'NOTES']) assert.ok(sections[name], name);
@@ -597,22 +597,36 @@ export async function runContracts(detectorSource) {
     const permissions = JSON.parse(sections.WEB_PERMISSIONS);
     assert.equal(permissions.length, 1); assert.equal(permissions[0].instance.key.publicId, 'access_globals');
     const rows = permissions[0].instance.param[0].value.listItem.map(row => Object.fromEntries(row.mapKey.map((k, i) => [k.string, row.mapValue[i].string ?? row.mapValue[i].boolean])));
-    assert.deepEqual(rows, ['__visitorVerdict.class', '__visitorVerdictLast'].map(key => ({key, read: true, write: false, execute: false})));
-    const evaluate = (current, previous) => {
+    assert.deepEqual(rows, ['__visitorVerdict.class', '__visitorVerdictLast', ...['v', 'type', 'purpose', 'claim', 'operator', 'class', 'verification'].map(field => '__visitorVerdictServer.' + field)].map(key => ({key, read: true, write: false, execute: false})));
+    const evaluate = (current, previous, server) => {
       const calls = [];
       const value = vm.runInNewContext('(function() {' + sections.SANDBOXED_JS_FOR_WEB_TEMPLATE + '})()', {
         require(name) {
           assert.equal(name, 'copyFromWindow');
-          return path => {calls.push(path); return path === '__visitorVerdict.class' ? current : previous;};
+          return path => {calls.push(path); return path === '__visitorVerdict.class' ? current : path === '__visitorVerdictLast' ? previous : server?.[path.split('.')[1]];};
         }
       });
       return {value, calls};
     };
     for (const c of ['human', 'suspicious', 'automated', 'declared_agent']) {
-      assert.deepEqual(evaluate(c, 'human'), {value: c, calls: ['__visitorVerdict.class']});
+      assert.equal(evaluate(c, 'human').value, c);
       assert.equal(evaluate(undefined, c).value, c);
     }
     for (const bad of ['human\n', 'bogus', {value: 'human'}, null, 1]) assert.equal(evaluate(bad, bad).value, undefined);
+    const container = JSON.parse(await readFile(new URL('../gtm/container-import.json', import.meta.url), 'utf8')).containerVersion;
+    const js = '(' + container.variable.find(v => v.name === 'VV - current class').parameter[0].value + ')()';
+    const verified = {v: 1, type: 'agent_verified', operator: 'openai', verification: 'signature_valid'};
+    const servers = [undefined, verified, ...['ip_match', 'rdns_match'].map(verification => ({...verified, verification})),
+      ...['server_signature', 'server_ip'].map(claim => ({class: 'declared_agent', operator: 'openai', claim})),
+      ...[{type: 'crawler_verified'}, {purpose: 'crawler'}, {purpose: 'intermediary'}, {claim: 'server_intermediary'},
+        {v: '1'}, {verification: 'unverified'}, {operator: ''}, {operator: 'OpenAI'}, {operator: 'a'.repeat(33)}, {operator: 1}].map(bad => ({...verified, ...bad}))];
+    for (const current of [undefined, 'human', 'suspicious', 'automated', 'declared_agent', 'alien']) {
+      for (const previous of [undefined, 'human', 'automated', 'alien']) for (const server of servers) {
+        const expected = vm.runInNewContext(js, {window: {__visitorVerdict: {class: current}, __visitorVerdictLast: previous, __visitorVerdictServer: server}});
+        assert.equal(evaluate(current, previous, server).value, expected, JSON.stringify({current, previous, server}));
+      }
+    }
+
   });
   await test('v1 snapshots are frozen, replaced per publication, and immune to public/data-layer poisoning', () => {
     const f = fixture();
@@ -2752,6 +2766,61 @@ export async function runContracts(detectorSource) {
       assert.equal(f.window.__visitorVerdict.webmcpCount, 0);
       f.emit('pagehide');
     }
+  });
+  await test('Consent replay refreshes only current WebMCP fields after final', () => {
+    const f = fixture({modify: ({document}) => {document.modelContext = {};}});
+    f.advance(8000);
+    const historical = publications(f).at(-1), saved = JSON.stringify(historical), storage = JSON.stringify([...f.store]);
+    f.emit('toolactivated', {isTrusted: true}); f.emit('toolcancel', {isTrusted: true});
+    f.window.dataLayer.push(consent('granted'));
+    const replay = publications(f).at(-1);
+    assert.deepEqual(JSON.parse(JSON.stringify(replay)), {...JSON.parse(saved), traffic_webmcp: 'used', traffic_webmcp_count: 2, traffic_replay: 'consent'});
+    assert.equal(JSON.stringify(historical), saved); assert.equal(JSON.stringify([...f.store]), storage);
+    assert.equal(f.window.__visitorVerdict.webmcpCount, 2);
+    f.window.dataLayer.push(consent('granted')); assert.equal(publications(f).length, 3);
+  });
+  await test('BFCache restores marker, TG and WebMCP observation without duplicate lifecycle publications', () => {
+    for (const beforeFinal of [true, false]) for (const mode of ['marker', 'TG', 'TGpoll', 'webmcp']) {
+      const dom = markerDOM();
+      let target;
+      const f = fixture({modify: env => {
+        dom.modify(env); target = new env.window.EventTarget(); target.handlers = {}; env.document.modelContext = target;
+      }});
+      if (!beforeFinal) f.advance(8000);
+      for (let cycle = 0; cycle < 2; cycle++) {
+        f.emit('pagehide', {persisted: true});
+        assert.equal(dom.active, 0); assert.equal(f.listeners.click, undefined);
+        assert.equal(Object.keys(target.handlers).length, 0);
+        f.emit('toolactivated', {isTrusted: true}); assert.equal(f.window.__visitorVerdict.webmcpCount, 0);
+        f.emit('pageshow', {persisted: true});
+        assert.equal(dom.active, 1); assert.equal(typeof f.listeners.click, 'function');
+        assert.equal(typeof target.handlers.toolactivated, 'function');
+      }
+      if (mode === 'marker') {dom.insert('codex-agent-overlay-root'); assert.equal(f.window.__visitorVerdict.class, 'declared_agent');}
+      if (mode === 'TG') {f.window.__codexPlaywrightInjected = true; f.emit('click', {isTrusted: true}); assert.equal(f.window.__visitorVerdict.class, 'suspicious');}
+      if (mode === 'webmcp') {
+        f.emit('toolactivated', {isTrusted: true});
+        target.handlers.toolcancel(new f.window.Event('toolcancel', {isTrusted: true}));
+        assert.equal(f.window.__visitorVerdict.webmcpCount, 2);
+      }
+      if (mode === 'TGpoll') { f.window.__codexPlaywrightInjected = true; }
+      f.advance(60000);
+      if (mode === 'TGpoll') { assert.equal(f.window.__visitorVerdict.class, 'suspicious'); }
+      assert.equal(publications(f).filter(e => e.traffic_phase === 'initial').length, 1);
+      assert.equal(publications(f).filter(e => e.traffic_phase === 'final' && e.traffic_replay !== 'late').length, 1);
+      f.emit('pagehide'); assert.equal(dom.active, 0); assert.equal(f.listeners.pageshow, undefined);
+      f.emit('pageshow', {persisted: true}); assert.equal(dom.active, 0);
+    }
+  });
+  await test('Public CP/KT/TG declarations match corroboration and zero-interval timing', async () => {
+    const readme = await readFile(new URL('../README.md', import.meta.url), 'utf8');
+    const registry = JSON.parse(await readFile(new URL('../signals/registry.json', import.meta.url), 'utf8'));
+    assert.ok(readme.includes('TG alone or CP+KT together'));
+    assert.ok(readme.includes('12 paired inputs')); assert.ok(readme.includes('90% of 11 intervals below 5 ms'));
+    assert.ok(readme.includes('zero intervals allowed'));
+    assert.ok(!/eight paired|median.*5 ms/.test(readme));
+    const kt = JSON.stringify(registry).match(/At least twelve[^"}]+/)[0];
+    assert.ok(kt.includes('zero intervals allowed')); assert.ok(!kt.includes('positive intervals'));
   });
   await test('WebMCP trusted lifecycle observations are bounded, frozen and page-local', () => {
     for (const legacy of [false, true]) {

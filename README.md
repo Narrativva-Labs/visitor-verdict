@@ -16,7 +16,7 @@ In a 2026-11-20 ChatGPT agent smoke test on one demo shop, 32 captured requests 
 
 ## What you get
 
-1.6.0 adds observed CP (two Chromium centre clicks with zero pressure and fresh movement), KT (eight paired keys with median interval below 5 ms), and TG (callable tool globals). Each directly yields `suspicious`, never identity or automation. One late human → suspicious final uses `traffic_replay: late`; consent replay remains `consent`. UC stays live after final. TG alone, CP after two qualifying clicks and KT after eight qualifying paired keys seed one-document CS carry.
+1.6.0 adds observed CP (two Chromium centre clicks with zero pressure and fresh movement), KT (12 paired inputs, at least 90% of 11 intervals below 5 ms, zero intervals allowed), and TG (callable tool globals). TG alone or CP+KT together directly yields `suspicious` and seeds one-document CS carry, never identity or automation. CP or KT alone contributes two interaction-family points to ordinary scoring. One late human → suspicious final uses `traffic_replay: late`; consent replay remains `consent`. UC stays live after final.
 
 
 | | v1.6.0 |
@@ -24,7 +24,7 @@ In a 2026-11-20 ChatGPT agent smoke test on one demo shop, 32 captured requests 
 | Classes | `automated` (automation evidence), `declared_agent` (unverified agent claim: UA token or agent UI marker), `suspicious` (uncertain evidence), `human` (no automation detected) |
 | Catches | WebDriver/headless and Selenium/Puppeteer/Playwright defaults, audit tools, declared AI fetchers; OpenAI's in-page agent overlay (ChatGPT desktop browser plugin) and Claude in Chrome through legacy element IDs or its observed 1.0.107 host shape (operator in `traffic_agent`); some masked headless setups via opt-in UB → `suspicious`. Feature/configuration dependent, not universal tool detection. |
 | Known misses | Patchright, undetected-chromedriver, nodriver, stealth with human-like input; agents that inject no known marker, including own-browser agents and remote agent browsers without another tell (**confirmed in 22 November 2026 runs:** ChatGPT's cloud agent remote browser shows no overlay marker and ends `human` in the browser detector; it is recognised only on the server as `agent_verified` via HTTP Message Signatures); see the [observed benchmark](docs/benchmark.md). |
-| Observed agent signals | CP: two zero-pressure Chromium centre clicks with fresh movement; KT: eight paired keys, median <5 ms; TG: callable tool globals. Direct `suspicious`, one-document CS carry; live after final. |
+| Observed agent signals | CP: two zero-pressure Chromium centre clicks with fresh movement; KT: 12 paired inputs, at least 90% of 11 intervals below 5 ms, zero intervals allowed; TG: callable tool globals. TG alone or CP+KT together: direct `suspicious` and one-document CS carry. CP/KT alone: ordinary interaction-family scoring; live after final. |
 | Footprint | 26,120 bytes minified (`dist/visitor-verdict.min.js`); ~3 ms default was measured locally before v1.0 hardening (v1.6.0 latency not yet re-measured); no runtime dependencies. |
 | Privacy | One bounded `sessionStorage` key (`visitor_verdict`); no identifiers, fingerprints, cookies or detector requests. Agent markers check three fixed IDs or element shape (tag, attribute/child counts and display); no page content or form values are read. A blocked optional worker may cause a browser CSP report. |
 | Integration | Initial/agent/final data-layer events, GTM import, GA4 event parameters (session classification in SQL/Explorations; no user property). |
@@ -62,7 +62,7 @@ An alternative to the GTM detector tag. Set `window.visitorVerdictConfig` before
 <script>window.dataLayer = window.dataLayer || [];</script>
 <!-- Set consent defaults and install the consent consumer before the detector. -->
 <script src="https://cdn.jsdelivr.net/gh/Narrativva-Labs/visitor-verdict@v1.6.0/dist/visitor-verdict.min.js"
-        integrity="sha384-fyqLFr5dZXDWRzAuvO28xtzDJ/Jr7xdflHkKuQdLMaN8aFFJIcO3/Q5Jem1PG69A"
+        integrity="sha384-xjVg4ab38uwCH6NmIyMINRTWno6/DDtyWdzJMYEF6TaMeKTBPH6UAek6JWeus9jm"
         crossorigin="anonymous"></script>
 ```
 

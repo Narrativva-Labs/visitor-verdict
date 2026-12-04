@@ -1833,7 +1833,7 @@
       "kind": "code",
       "code": "KT",
       "family": "behaviour",
-      "check": "At least twelve trusted non-composing non-repeat unmodified keydowns paired with trusted insertText on one non-password control; at least 90% of eleven positive intervals <5 ms, each <=1000 ms. Paste, replacement/autofill, IME and invalid clocks reset the window. Two interaction points; direct suspicious and CS only with CP in the same document.",
+      "check": "At least twelve trusted non-composing non-repeat unmodified keydowns paired with trusted insertText on one non-password control; at least 90% of eleven intervals <5 ms (zero intervals allowed), each <=1000 ms. Paste, replacement/autofill, IME and invalid clocks reset the window. Two interaction points; direct suspicious and CS only with CP in the same document.",
       "weight": 2,
       "hardness": "soft",
       "status": "observed",
