@@ -20,9 +20,11 @@ The base suite navigates index → page2 → page3 and stays about 10 seconds on
 
 The extended suite covers readers, keyboard input, rapid navigation, disabled PDF/WebGL, hidden tabs, history/reload, denied storage, UA switching, rested/repeated clicks, worker CSP, duplicate inclusion, frame no-op behaviour, opt-in defaults, one-document carry, voice-like clicks, assistive warp patterns and real Chrome over CDP. Deterministic contracts check signal semantics and lifecycle, including positive-jump TP, weighted/decaying TR, provenance consumption, storage merges, configuration validation, accessibility activity and storage failure. CDP tests start their own empty temporary Chrome profile; they do not attach to your logged-in browser. BotD comparison runs only in the test harness after our result, with monitoring disabled; it is not ground truth or a runtime dependency.
 
-## v1.2.0–v1.4.1 status and current build size
+Current v1.6.0 minified bundle: **28,763 bytes**, measured from `dist/visitor-verdict.min.js` on 2026-12-04; latency figures below remain historical.
 
-- **Current minified size (v1.4.1):** **21,168 bytes (~21.2 KB)** (`dist/visitor-verdict.min.js`, before the configuration/HTML wrapper).
+## Historical v1.2.0–v1.4.1 status and build size
+
+- **Historical minified size (v1.4.1):** **21,168 bytes (~21.2 KB)** (`dist/visitor-verdict.min.js`, before the configuration/HTML wrapper).
 - **Additions since v1.1.0:** `finalOnHidden` and one-document `CS` carry (1.2.0); WebMCP informational fields `traffic_webmcp` / `traffic_webmcp_count` and the versioned signal registry (1.3.0); experimental Claude in Chrome 1.0.107 host-shape check `DH` (`traffic_agent_claim: 'dom_host'`) and final-only form-interaction signals `BT`/`UC` (1.4.0); guarded UC/BT input evidence, WK/UB corroboration fixes, identity clearing, B7 current-class precedence and removal of the GTM user property (1.4.1).
 - **Verification status:** deterministic detector/runner/registry contracts and seeded fuzz invariants were extended for 1.2.0–1.4.1; owner-run lab observations for `DH`/`BT`/`UC` are recorded in [research/claude-host-experiment.md](../research/claude-host-experiment.md); controlled ground-truth pilot runs (conducted on 1.1.0) are recorded in [test/validation/results/2026-11-22/summary.md](../test/validation/results/2026-11-22/summary.md). The full adversarial benchmark, extended browser suite and local execution-latency measurements below have **not yet been re-run** on 1.2.0–1.4.1.
 
@@ -98,7 +100,7 @@ For manual input in a fresh Chrome profile, run `npm run serve` and, in another 
 
 The detector uses ES5 syntax and no runtime dependencies. It targets modern Chrome/Chromium, Firefox, Safari/WebKit and mobile browsers with standard DOM events and JSON APIs. ES5 syntax is not a promise of legacy Internet Explorer support. Optional workers, permission queries, UA Client Hints and WebGL extensions are feature-detected; CSP-blocked workers lose WK/worker-HL evidence. Sites must permit the Custom HTML script under their CSP.
 
-The current v1.4.1 minified detector (`dist/visitor-verdict.min.js`) is **21,168 bytes (~21.2 KB)** before the configuration/HTML wrapper (historical snapshots above: v1.0.0 was 13,739 bytes, v1.1.0 was 15,478 bytes). It exceeds the original 5 KB target; the build reports this warning and validates source/output as ES5.
+The historical v1.4.1 minified detector (`dist/visitor-verdict.min.js`) is **21,168 bytes (~21.2 KB)** before the configuration/HTML wrapper (historical snapshots above: v1.0.0 was 13,739 bytes, v1.1.0 was 15,478 bytes). It exceeds the original 5 KB target; the build reports this warning and validates source/output as ES5.
 
 Tools with natural input or patched browsers can end `human`, as the adversarial results show. Stealth with only benign signals can also end `human`; the detector favours conservative classification over catching every bot. Client-side detection is spoofable. Declared tokens can be spoofed and are never authenticated; JS-less fetchers never run the detector. `human` means no sufficient evidence, and a missing event means **unknown**, not human. Privacy tools, accessibility input, VMs and unusual browser settings may resemble weak signals. Global names are conditional implementation artifacts, not permanent framework signatures. Direct evidence can keep a subsequent human takeover classified automated for one following document via CA; CA alone cannot perpetuate it.
 

@@ -4,7 +4,7 @@
 -- Final-only browser evidence: STRPOS(traffic_detail, '|final|') > 0.
 -- Server final-only browser evidence: ENDS_WITH(vv_detail, '|final').
 -- Use session-level any-hit logic; final events can include consent replay (|final|consent) and late escalation (|final|late).
--- For the Vanilla two-label format use session-classification.sql (vv_type/vv_detail).
+-- For Vanilla >=0.5.0 use campaign-dashboard.sql Query B/B2 (vv_type/vv_detail).
 -- GoogleSQL script. Edit parameters, then run the WHOLE script in BigQuery.
 -- Read-only against the export; creates temporary tables and returns A--I plus evaluation windows.
 -- Dataset identifiers cannot be bound parameters, hence validated dynamic SQL.
@@ -216,17 +216,27 @@ WHERE CASE WHEN n.user_pseudo_id IS NOT NULL AND n.ga_session_id IS NOT NULL
 -- tx_rn deduplicates repeat purchase events sharing a non-empty transaction_id
 -- across the scanned stream (e.g. thank-you page reloads).
 CREATE TEMP TABLE ordered_events AS
+WITH eligible AS (
+  SELECT * FROM events
+  WHERE user_pseudo_id IS NOT NULL AND ga_session_id IS NOT NULL
+), numbered AS (
+  SELECT *, ROW_NUMBER() OVER (
+      PARTITION BY site, stream_id, transaction_id
+      ORDER BY event_timestamp, COALESCE(batch_page_id, 0),
+        COALESCE(batch_ordering_id, 0), COALESCE(batch_event_index, 0)
+    ) AS tx_rn
+  FROM eligible WHERE event_name = 'purchase' AND transaction_id IS NOT NULL
+  UNION ALL
+  SELECT *, CAST(NULL AS INT64) AS tx_rn
+  FROM eligible WHERE event_name != 'purchase' OR transaction_id IS NULL
+)
 SELECT *,
   LAST_VALUE(param_class IGNORE NULLS) OVER (
     PARTITION BY user_pseudo_id, ga_session_id
     ORDER BY event_timestamp, batch_page_id, batch_ordering_id, batch_event_index
-    ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS class_as_of_event,
-  ROW_NUMBER() OVER (
-    PARTITION BY site, stream_id, IF(event_name = 'purchase', transaction_id, NULL)
-    ORDER BY event_timestamp, COALESCE(batch_page_id, 0),
-      COALESCE(batch_ordering_id, 0), COALESCE(batch_event_index, 0)
-  ) AS tx_rn
-FROM events
+    ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS class_as_of_event
+
+FROM numbered
 WHERE user_pseudo_id IS NOT NULL AND ga_session_id IS NOT NULL;
 
 CREATE TEMP TABLE session_rollup AS
@@ -435,16 +445,20 @@ FROM sessions GROUP BY site, stream_id, traffic_version, session_day, has_class,
 -- do not prove consent denial. NEVER join via IP/UA, invent IDs, or merge into
 -- session denominators. Revenue here is separate from joinable-session revenue
 -- and deduplicated by transaction_id within F2.
-WITH f2_events AS (
-  SELECT *,
-    ROW_NUMBER() OVER (
-      PARTITION BY site, stream_id, IF(event_name = 'purchase', transaction_id, NULL)
-      ORDER BY event_timestamp, COALESCE(batch_page_id, 0),
-        COALESCE(batch_ordering_id, 0), COALESCE(batch_event_index, 0)
-    ) AS tx_rn
-  FROM events
+WITH f2_raw AS (
+  SELECT * FROM events
   WHERE day BETWEEN start_date AND end_date
     AND (user_pseudo_id IS NULL OR ga_session_id IS NULL)
+), f2_events AS (
+  SELECT *, ROW_NUMBER() OVER (
+    PARTITION BY site, stream_id, transaction_id
+    ORDER BY event_timestamp, COALESCE(batch_page_id, 0),
+      COALESCE(batch_ordering_id, 0), COALESCE(batch_event_index, 0)
+  ) AS tx_rn
+  FROM f2_raw WHERE event_name = 'purchase' AND transaction_id IS NOT NULL
+  UNION ALL
+  SELECT *, CAST(NULL AS INT64) AS tx_rn
+  FROM f2_raw WHERE event_name != 'purchase' OR transaction_id IS NULL
 )
 SELECT site, stream_id, traffic_version, day, analytics_storage, user_pseudo_id IS NULL AS missing_user_id,
   ga_session_id IS NULL AS missing_session_id, COUNT(*) AS events,
@@ -508,6 +522,8 @@ SELECT *, n - coverage_k AS without_class,
   wilson(converting_automated_k, converting_n) AS converting_automated_ci95
 FROM counts;
 
+-- This page-level diagnostic uses event dates, not complete session/page cohorts.
+-- A page_view before the range end and final after it lowers boundary coverage.
 -- G. Page-level coverage diagnostic. Existing GA4 batch_page_id is used ONLY
 -- inside an existing identifiable session; never synthesize a document ID from
 -- a URL or join cookieless pings. Repeated paths are not merged into pages.

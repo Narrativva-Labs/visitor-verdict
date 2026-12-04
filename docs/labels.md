@@ -8,7 +8,7 @@ Use two event-scoped custom dimensions in GA4. Choose the pair for your deployme
 | Server-side GTM (`visitor-verdict-sgtm`) | Combined browser and server result | `vv_type`, `vv_detail` |
 | Vanilla collector | Combined browser and verified server result | `vv_type`, `vv_detail` |
 
-With sGTM or Vanilla, you do not need any `traffic_*` custom dimensions. Keep browser parameters as server inputs and for BigQuery; registering a dimension is separate from sending a parameter. The sGTM template reads `traffic_class`, `traffic_phase` and `traffic_agent`; it does not perform signature verification. Vanilla can use the Node verifier.
+With sGTM or Vanilla, you do not need any `traffic_*` custom dimensions. Keep browser parameters as server inputs and for BigQuery; registering a dimension is separate from sending a parameter. The sGTM template reads browser evidence and IP rules, and derives labels from signature evidence returned by its verification service. The service performs cryptography; the template computes the type. Vanilla uses the Node verifier.
 
 ## Browser detail
 
@@ -36,7 +36,7 @@ operator|verification|purpose|claim|browser_class|browser_phase
 openai|signature_valid|user_directed|signature_agent|human|final
 ```
 
-`vv_detail` has six positions and is at most 100 characters. Unknown operator is `none`; absent positions are `-`. See the [server label dictionary](conversion-guidance.md#server-labels-library-061) for values and verification limits. An operator name alone is not verification or proof of customer intent.
+`vv_detail` has six positions and is at most 100 characters. Unknown operator is `none`; absent positions are `-`. See the [server label dictionary](conversion-guidance.md#server-labels-library-082) for values and verification limits. An operator name alone is not verification or proof of customer intent.
 
 ## Final observations and counting
 

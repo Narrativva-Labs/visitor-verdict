@@ -24,10 +24,12 @@
 --       FORMAT_DATE('%Y%m%d', DATE_SUB(CURRENT_DATE(), INTERVAL 28 DAY)).
 --       Queries A and B scan +/- 1 day padding around the range to recover
 --       midnight-crossing sessions, then filter session_date to the exact range.
+--       Padding is bounded: sessions extending beyond it can have incomplete evidence.
+--       Equal-strength server labels prefer known purpose, then export/batch order;
+--       missing detail never supplies an inferred purpose. Exact ties remain ambiguous.
 --   Test-traffic regexes in the params CTE (edit them to your own conventions).
---       NOTE for Query B / B2 (Vanilla collector): Vanilla strips query strings
---       (including ?vvp=) from page_location before forwarding, so mark Vanilla
---       test runs via utm_campaign=test_... (or qa_/e2e_/canary_) or test source/medium.
+--       Query B / B2 recognizes retained ?vvp= (explicit URL allowlist).
+--       With the default stripping policy, mark Vanilla test runs via utm_campaign=test_... (or qa_/e2e_/canary_) or test source/medium.
 --   key_events_regex: events counted as "other key events". The export has no
 --       key-event flag, so list the property's key events other than purchase and
 --       generate_lead here.
@@ -144,7 +146,7 @@ WITH params AS (
     (SELECT value.string_value FROM UNNEST(event_params)
       WHERE key = 'traffic_agent_claim' LIMIT 1) AS claim_raw
   FROM src s
-), hits AS (
+), hits_unranked AS (
   SELECT ev.*, p.property_timezone,
     IF(class_raw IN ('human', 'suspicious', 'automated', 'declared_agent'), class_raw, NULL) AS class,
     IF(REGEXP_CONTAINS(LOWER(TRIM(agent_raw)), r'^[a-z0-9][a-z0-9_-]{0,63}$')
@@ -153,27 +155,34 @@ WITH params AS (
     IF(REGEXP_CONTAINS(LOWER(TRIM(claim_raw)), r'^[a-z][a-z0-9_]{0,63}$')
        AND LOWER(TRIM(claim_raw)) NOT IN ('none', 'unknown', 'null', 'undefined'),
       LOWER(TRIM(claim_raw)), NULL) AS agent_claim,
-    ROW_NUMBER() OVER (
-      PARTITION BY site, stream_id, IF(event_name = 'purchase', transaction_id, NULL)
-      ORDER BY event_timestamp, COALESCE(batch_page_id, 0),
-        COALESCE(batch_ordering_id, 0), COALESCE(batch_event_index, 0)
-    ) AS tx_rn,
-    REGEXP_EXTRACT(page_location, r'[?&]utm_source=([^&#]*)') AS url_source,
-    REGEXP_EXTRACT(page_location, r'[?&]utm_medium=([^&#]*)') AS url_medium,
-    REGEXP_EXTRACT(page_location, r'[?&]utm_campaign=([^&#]*)') AS url_campaign,
+
+    NULLIF(REGEXP_EXTRACT(page_location, r'[?&]utm_source=([^&#]*)'), '') AS url_source,
+    NULLIF(REGEXP_EXTRACT(page_location, r'[?&]utm_medium=([^&#]*)'), '') AS url_medium,
+    NULLIF(REGEXP_EXTRACT(page_location, r'[?&]utm_campaign=([^&#]*)'), '') AS url_campaign,
     REGEXP_CONTAINS(COALESCE(page_location, ''), p.test_url_regex) AS test_url,
     EXISTS(SELECT 1 FROM UNNEST([cc_campaign, gads_campaign, mc_campaign, ct_campaign,
-      REGEXP_EXTRACT(page_location, r'[?&]utm_campaign=([^&#]*)')]) c
+      NULLIF(REGEXP_EXTRACT(page_location, r'[?&]utm_campaign=([^&#]*)'), '')]) c
       WHERE REGEXP_CONTAINS(LOWER(c), p.test_campaign_regex)) AS test_campaign,
     EXISTS(SELECT 1 FROM UNNEST([cc_source, mc_source, ct_source,
-      REGEXP_EXTRACT(page_location, r'[?&]utm_source=([^&#]*)')]) c
+      NULLIF(REGEXP_EXTRACT(page_location, r'[?&]utm_source=([^&#]*)'), '')]) c
       WHERE REGEXP_CONTAINS(LOWER(c), p.test_source_regex))
     OR EXISTS(SELECT 1 FROM UNNEST([cc_medium, mc_medium, ct_medium,
-      REGEXP_EXTRACT(page_location, r'[?&]utm_medium=([^&#]*)')]) c
+      NULLIF(REGEXP_EXTRACT(page_location, r'[?&]utm_medium=([^&#]*)'), '')]) c
       WHERE REGEXP_CONTAINS(LOWER(c), p.test_medium_regex)) AS test_source_medium,
     REGEXP_CONTAINS(event_name, p.key_events_regex) AS is_key_event
   FROM ev CROSS JOIN params p
   WHERE user_pseudo_id IS NOT NULL AND ga_session_id IS NOT NULL
+), hits AS (
+  -- Only purchases with an ID enter a window partition; preserve all other hits.
+  SELECT *, ROW_NUMBER() OVER (
+      PARTITION BY site, stream_id, transaction_id
+      ORDER BY event_timestamp, COALESCE(batch_page_id, 0),
+        COALESCE(batch_ordering_id, 0), COALESCE(batch_event_index, 0)
+    ) AS tx_rn
+  FROM hits_unranked WHERE event_name = 'purchase' AND transaction_id IS NOT NULL
+  UNION ALL
+  SELECT *, CAST(NULL AS INT64) AS tx_rn
+  FROM hits_unranked WHERE event_name != 'purchase' OR transaction_id IS NULL
 ), units AS (
   SELECT site, stream_id, 'session' AS unit_type,
     SUBSTR(TO_HEX(SHA256(FORMAT('%s|%s|%s|%d', site, stream_id, user_pseudo_id, ga_session_id))), 1, 16) AS unit_key,
@@ -281,10 +290,11 @@ SELECT * FROM sessions;
 -- Denied cookieless pings (/d) are excluded here and reported separately by
 -- Query B2 below so visitors who consent after a /d ping never double-count
 -- sessions or revenue.
--- Test traffic in Vanilla: Vanilla strips ?vvp= from page_location, so mark
--- test runs with utm_campaign=test_... (or qa_/e2e_/canary_) or test source/medium.
+-- Test traffic: vvp works only when retained by the collector URL policy.
+-- Otherwise use utm_campaign=test_... (or qa_/e2e_/canary_) or test source/medium.
 WITH params AS (
   SELECT
+    r'[?&#]vvp=' AS test_url_regex,
     'Europe/Prague' AS property_timezone,
     r'^(test|qa|e2e|canary)[-_]' AS test_campaign_regex,
     r'^(test|qa)$' AS test_source_regex,
@@ -351,7 +361,7 @@ WITH params AS (
   FROM ev CROSS JOIN params p
   WHERE user_pseudo_id IS NOT NULL AND ga_session_id IS NOT NULL
     AND COALESCE(analytics_storage, 'Unset') != 'No'
-), hits AS (
+), hits_unranked AS (
   SELECT parsed.*,
     IF(type_rank IS NOT NULL, IF(type_raw = 'pending', 'unclassified', type_raw), NULL) AS vv_type,
     IF(REGEXP_CONTAINS(LOWER(TRIM(parts[SAFE_OFFSET(0)])), r'^[a-z0-9][a-z0-9_-]{0,63}$')
@@ -359,25 +369,33 @@ WITH params AS (
       LOWER(TRIM(parts[SAFE_OFFSET(0)])), NULL) AS operator,
     IF(parts[SAFE_OFFSET(1)] IN ('signature_valid', 'ip_match'), TRUE, FALSE) AS verified_hit,
     NULLIF(NULLIF(LOWER(TRIM(parts[SAFE_OFFSET(2)])), 'none'), '-') AS vv_purpose,
-    ROW_NUMBER() OVER (
-      PARTITION BY site, stream_id, IF(event_name = 'purchase', transaction_id, NULL)
-      ORDER BY event_timestamp, COALESCE(batch_page_id, 0),
-        COALESCE(batch_ordering_id, 0), COALESCE(batch_event_index, 0)
-    ) AS tx_rn,
-    REGEXP_EXTRACT(page_location, r'[?&]utm_source=([^&#]*)') AS url_source,
-    REGEXP_EXTRACT(page_location, r'[?&]utm_medium=([^&#]*)') AS url_medium,
-    REGEXP_EXTRACT(page_location, r'[?&]utm_campaign=([^&#]*)') AS url_campaign,
+
+    NULLIF(REGEXP_EXTRACT(page_location, r'[?&]utm_source=([^&#]*)'), '') AS url_source,
+    NULLIF(REGEXP_EXTRACT(page_location, r'[?&]utm_medium=([^&#]*)'), '') AS url_medium,
+    NULLIF(REGEXP_EXTRACT(page_location, r'[?&]utm_campaign=([^&#]*)'), '') AS url_campaign,
+    REGEXP_CONTAINS(COALESCE(page_location, ''), p.test_url_regex) AS test_url,
     EXISTS(SELECT 1 FROM UNNEST([cc_campaign, gads_campaign, mc_campaign, ct_campaign,
-      REGEXP_EXTRACT(page_location, r'[?&]utm_campaign=([^&#]*)')]) c
+      NULLIF(REGEXP_EXTRACT(page_location, r'[?&]utm_campaign=([^&#]*)'), '')]) c
       WHERE REGEXP_CONTAINS(LOWER(c), p.test_campaign_regex)) AS test_campaign,
     EXISTS(SELECT 1 FROM UNNEST([cc_source, mc_source, ct_source,
-      REGEXP_EXTRACT(page_location, r'[?&]utm_source=([^&#]*)')]) c
+      NULLIF(REGEXP_EXTRACT(page_location, r'[?&]utm_source=([^&#]*)'), '')]) c
       WHERE REGEXP_CONTAINS(LOWER(c), p.test_source_regex))
     OR EXISTS(SELECT 1 FROM UNNEST([cc_medium, mc_medium, ct_medium,
-      REGEXP_EXTRACT(page_location, r'[?&]utm_medium=([^&#]*)')]) c
+      NULLIF(REGEXP_EXTRACT(page_location, r'[?&]utm_medium=([^&#]*)'), '')]) c
       WHERE REGEXP_CONTAINS(LOWER(c), p.test_medium_regex)) AS test_source_medium,
     REGEXP_CONTAINS(event_name, p.key_events_regex) AS is_key_event
   FROM parsed CROSS JOIN params p
+), hits AS (
+  -- Only purchases with an ID enter a window partition; preserve all other hits.
+  SELECT *, ROW_NUMBER() OVER (
+      PARTITION BY site, stream_id, transaction_id
+      ORDER BY event_timestamp, COALESCE(batch_page_id, 0),
+        COALESCE(batch_ordering_id, 0), COALESCE(batch_event_index, 0)
+    ) AS tx_rn
+  FROM hits_unranked WHERE event_name = 'purchase' AND transaction_id IS NOT NULL
+  UNION ALL
+  SELECT *, CAST(NULL AS INT64) AS tx_rn
+  FROM hits_unranked WHERE event_name != 'purchase' OR transaction_id IS NULL
 ), units AS (
   SELECT site, stream_id, 'session' AS unit_type,
     SUBSTR(TO_HEX(SHA256(FORMAT('s|%s|%s|%s|%d', site, stream_id, user_pseudo_id, ga_session_id))), 1, 16)
@@ -403,10 +421,14 @@ WITH params AS (
       AS device_category,
     LOGICAL_OR(ct_gclid IS NOT NULL
       OR REGEXP_CONTAINS(COALESCE(page_location, ''), r'[?&](gclid|gbraid|wbraid)=')) AS has_gclid,
+    ARRAY_AGG(REGEXP_EXTRACT(page_location, r'[?&#]vvp=([^&#]*)') IGNORE NULLS
+      ORDER BY event_timestamp LIMIT 1)[SAFE_OFFSET(0)] AS vvp_label,
+    LOGICAL_OR(test_url) AS test_url,
     LOGICAL_OR(test_campaign) AS test_campaign,
     LOGICAL_OR(test_source_medium) AS test_source_medium,
     ARRAY_AGG(IF(vv_type IS NOT NULL, STRUCT(vv_type, vv_purpose), NULL) IGNORE NULLS
-      ORDER BY type_rank DESC, event_timestamp,
+      ORDER BY type_rank DESC, IF(vv_purpose IN ('user_directed', 'crawler', 'intermediary'), 0, 1),
+        event_timestamp, COALESCE(batch_page_id, 0),
         COALESCE(batch_ordering_id, 0), COALESCE(batch_event_index, 0), vv_type
       LIMIT 1)[SAFE_OFFSET(0)] AS winning_label,
     CASE WHEN COUNT(DISTINCT operator) > 1 THEN 'mixed' ELSE MAX(operator) END AS agent_operator,
@@ -454,10 +476,11 @@ WITH params AS (
     AND PARSE_DATE('%Y%m%d', @DS_END_DATE)
 ), sessions AS (
   SELECT site, stream_id, session_date, unit_type, unit_key, 1 AS units,
-    IF(test_campaign OR test_source_medium, 'test', 'real') AS traffic_scope,
-    CASE WHEN test_campaign THEN 'test_campaign'
+    IF(test_url OR test_campaign OR test_source_medium, 'test', 'real') AS traffic_scope,
+    CASE WHEN test_url THEN 'vvp'
+      WHEN test_campaign THEN 'test_campaign'
       WHEN test_source_medium THEN 'test_source_medium' END AS test_reason,
-    CAST(NULL AS STRING) AS vvp_label,
+    vvp_label,
     COALESCE(last_click.source, collected.source, url_utm.source, '(none)') AS source,
     COALESCE(CASE WHEN last_click.source IS NOT NULL THEN last_click.medium
       WHEN collected.source IS NOT NULL THEN collected.medium ELSE url_utm.medium END, '(none)') AS medium,
@@ -496,6 +519,7 @@ SELECT * FROM sessions;
 -- in your property (verify in the Vanilla Server-Side session-classification check).
 WITH params AS (
   SELECT
+    r'[?&#]vvp=' AS test_url_regex,
     TRUE AS group_pings_by_page,
     r'^(test|qa|e2e|canary)[-_]' AS test_campaign_regex,
     r'^(test|qa)$' AS test_source_regex,
@@ -558,7 +582,7 @@ WITH params AS (
   FROM ev CROSS JOIN params p
   WHERE NOT (user_pseudo_id IS NOT NULL AND ga_session_id IS NOT NULL
     AND COALESCE(analytics_storage, 'Unset') != 'No')
-), hits AS (
+), hits_unranked AS (
   SELECT parsed.*,
     IF(type_rank IS NOT NULL, IF(type_raw = 'pending', 'unclassified', type_raw), NULL) AS vv_type,
     IF(REGEXP_CONTAINS(LOWER(TRIM(parts[SAFE_OFFSET(0)])), r'^[a-z0-9][a-z0-9_-]{0,63}$')
@@ -569,25 +593,33 @@ WITH params AS (
     CASE unit_type
       WHEN 'ping_page' THEN FORMAT('p|%s|%s|%s|%d', site, stream_id, event_date, batch_page_id)
       ELSE FORMAT('e|%s', GENERATE_UUID()) END AS raw_key,
-    ROW_NUMBER() OVER (
-      PARTITION BY site, stream_id, IF(event_name = 'purchase', transaction_id, NULL)
-      ORDER BY event_timestamp, COALESCE(batch_page_id, 0),
-        COALESCE(batch_ordering_id, 0), COALESCE(batch_event_index, 0)
-    ) AS tx_rn,
-    REGEXP_EXTRACT(page_location, r'[?&]utm_source=([^&#]*)') AS url_source,
-    REGEXP_EXTRACT(page_location, r'[?&]utm_medium=([^&#]*)') AS url_medium,
-    REGEXP_EXTRACT(page_location, r'[?&]utm_campaign=([^&#]*)') AS url_campaign,
+
+    NULLIF(REGEXP_EXTRACT(page_location, r'[?&]utm_source=([^&#]*)'), '') AS url_source,
+    NULLIF(REGEXP_EXTRACT(page_location, r'[?&]utm_medium=([^&#]*)'), '') AS url_medium,
+    NULLIF(REGEXP_EXTRACT(page_location, r'[?&]utm_campaign=([^&#]*)'), '') AS url_campaign,
+    REGEXP_CONTAINS(COALESCE(page_location, ''), p.test_url_regex) AS test_url,
     EXISTS(SELECT 1 FROM UNNEST([cc_campaign, gads_campaign, mc_campaign, ct_campaign,
-      REGEXP_EXTRACT(page_location, r'[?&]utm_campaign=([^&#]*)')]) c
+      NULLIF(REGEXP_EXTRACT(page_location, r'[?&]utm_campaign=([^&#]*)'), '')]) c
       WHERE REGEXP_CONTAINS(LOWER(c), p.test_campaign_regex)) AS test_campaign,
     EXISTS(SELECT 1 FROM UNNEST([cc_source, mc_source, ct_source,
-      REGEXP_EXTRACT(page_location, r'[?&]utm_source=([^&#]*)')]) c
+      NULLIF(REGEXP_EXTRACT(page_location, r'[?&]utm_source=([^&#]*)'), '')]) c
       WHERE REGEXP_CONTAINS(LOWER(c), p.test_source_regex))
     OR EXISTS(SELECT 1 FROM UNNEST([cc_medium, mc_medium, ct_medium,
-      REGEXP_EXTRACT(page_location, r'[?&]utm_medium=([^&#]*)')]) c
+      NULLIF(REGEXP_EXTRACT(page_location, r'[?&]utm_medium=([^&#]*)'), '')]) c
       WHERE REGEXP_CONTAINS(LOWER(c), p.test_medium_regex)) AS test_source_medium,
     REGEXP_CONTAINS(event_name, p.key_events_regex) AS is_key_event
   FROM parsed CROSS JOIN params p
+), hits AS (
+  -- Only purchases with an ID enter a window partition; preserve all other hits.
+  SELECT *, ROW_NUMBER() OVER (
+      PARTITION BY site, stream_id, transaction_id
+      ORDER BY event_timestamp, COALESCE(batch_page_id, 0),
+        COALESCE(batch_ordering_id, 0), COALESCE(batch_event_index, 0)
+    ) AS tx_rn
+  FROM hits_unranked WHERE event_name = 'purchase' AND transaction_id IS NOT NULL
+  UNION ALL
+  SELECT *, CAST(NULL AS INT64) AS tx_rn
+  FROM hits_unranked WHERE event_name != 'purchase' OR transaction_id IS NULL
 ), units AS (
   SELECT site, stream_id, unit_type, SUBSTR(TO_HEX(SHA256(raw_key)), 1, 16) AS unit_key,
     PARSE_DATE('%Y%m%d', MIN(event_date)) AS event_day,
@@ -611,10 +643,14 @@ WITH params AS (
       AS device_category,
     LOGICAL_OR(ct_gclid IS NOT NULL
       OR REGEXP_CONTAINS(COALESCE(page_location, ''), r'[?&](gclid|gbraid|wbraid)=')) AS has_gclid,
+    ARRAY_AGG(REGEXP_EXTRACT(page_location, r'[?&#]vvp=([^&#]*)') IGNORE NULLS
+      ORDER BY event_timestamp LIMIT 1)[SAFE_OFFSET(0)] AS vvp_label,
+    LOGICAL_OR(test_url) AS test_url,
     LOGICAL_OR(test_campaign) AS test_campaign,
     LOGICAL_OR(test_source_medium) AS test_source_medium,
     ARRAY_AGG(IF(vv_type IS NOT NULL, STRUCT(vv_type, vv_purpose), NULL) IGNORE NULLS
-      ORDER BY type_rank DESC, event_timestamp,
+      ORDER BY type_rank DESC, IF(vv_purpose IN ('user_directed', 'crawler', 'intermediary'), 0, 1),
+        event_timestamp, COALESCE(batch_page_id, 0),
         COALESCE(batch_ordering_id, 0), COALESCE(batch_event_index, 0), vv_type
       LIMIT 1)[SAFE_OFFSET(0)] AS winning_label,
     CASE WHEN COUNT(DISTINCT operator) > 1 THEN 'mixed' ELSE MAX(operator) END AS agent_operator,
@@ -658,9 +694,11 @@ WITH params AS (
   FROM units
 )
 SELECT site, stream_id, event_day, unit_type, unit_key, 1 AS units,
-  IF(test_campaign OR test_source_medium, 'test', 'real') AS traffic_scope,
-  CASE WHEN test_campaign THEN 'test_campaign'
+  IF(test_url OR test_campaign OR test_source_medium, 'test', 'real') AS traffic_scope,
+  CASE WHEN test_url THEN 'vvp'
+      WHEN test_campaign THEN 'test_campaign'
     WHEN test_source_medium THEN 'test_source_medium' END AS test_reason,
+  vvp_label,
   COALESCE(last_click.source, collected.source, url_utm.source, '(none)') AS source,
   COALESCE(CASE WHEN last_click.source IS NOT NULL THEN last_click.medium
     WHEN collected.source IS NOT NULL THEN collected.medium ELSE url_utm.medium END, '(none)') AS medium,

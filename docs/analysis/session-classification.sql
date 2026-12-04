@@ -1,3 +1,6 @@
+-- LEGACY ONLY: obsolete for Vanilla >=0.5.0; does not support the current taxonomy.
+-- Use campaign-dashboard.sql Query B (sessions) / B2 (denied/unjoinable diagnostics).
+-- Historical diagnostic ranks and raw purchase totals are not current collector semantics.
 -- Validated 2026-11-21 against a live export (Vanilla demo property, data of 2026-11-20): one verified OpenAI agent session (25 hits), one bot_automation session (7 hits), two pending ping pages (7 pings), matching the known test traffic.
 -- Vanilla Server-Side + Visitor Verdict: classify sessions by the strongest vv_type and inspect current-hit vv_detail.
 -- GoogleSQL SELECT queries over the GA4 BigQuery export; no scripting or temporary objects.

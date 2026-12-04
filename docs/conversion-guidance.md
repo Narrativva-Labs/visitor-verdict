@@ -46,11 +46,11 @@ For practical Meta and Google Ads setup, use the [passive reporting recipes](ad-
 
 ## Server-side verification
 
-Server-side verification of signed agents (Web Bot Auth / HTTP Message Signatures, published IP ranges, and optional Poppy 1.0) is provided by the [Node server library](../server/README.md) (v0.8.2), with [Vanilla Server-Side](https://github.com/Narrativva-Labs/vanilla-server-side) as its first collector integration. The separate sGTM template uses IP and browser evidence without cryptographic verification. It follows the same rule: it adds labels (`agent_verified`, `agent_unverified`, `crawler_verified`, `crawler_unverified`, `automation_verified`, `bot_automation`, `bot_spoofed`, `bot_suspicious`, `human`, `unclassified`), it withholds nothing, and any label forwarded to ad platforms in sGTM is strictly a passive reporting parameter.
+Server-side verification of signed agents (Web Bot Auth / HTTP Message Signatures, published IP ranges, and optional Poppy 1.0) is provided by the [Node server library](../server/README.md) (v0.8.2), with [Vanilla Server-Side](https://github.com/Narrativva-Labs/vanilla-server-side) as its first collector integration. The sGTM template combines IP/browser evidence with signature evidence from its verification service; the service performs cryptography and the template derives the type. It follows the same rule: it adds labels (`agent_verified`, `agent_unverified`, `crawler_verified`, `crawler_unverified`, `automation_verified`, `bot_automation`, `bot_spoofed`, `bot_suspicious`, `human`, `unclassified`), it withholds nothing, and any label forwarded to ad platforms in sGTM is strictly a passive reporting parameter.
 
 `agent_verified` confirms identity, not customer intent: `purpose=user_directed` enters the server SQL `agent_user` group, while unknown or missing purpose enters `agent_verified_unknown_purpose` (including verified Poppy identities). IP-verified user-directed fetchers (`ChatGPT-User`, `Claude-User`, `Perplexity-User`, `MistralAI-User`, `Kimi-User`, Google fetchers) emit `crawler_verified` while retaining `user_directed` in `vv_detail` segment 3. Server library 0.8.0 emits `automation_verified`, `crawler_unverified` and `unclassified` (replacing `pending`); SQL also accepts legacy `pending` and older `agent_verified` + `purpose=intermediary`. Browser echo `server_signature`/`server_ip` does not encode purpose, so browser-only reporting cannot make this distinction; use the collector’s `vv_detail` with Query B/B2.
 
-### Server labels (library 0.8.0)
+### Server labels (library 0.8.2)
 
 | `vv_type` | Meaning | Suggested collector rank |
 |---|---|---|
@@ -84,7 +84,7 @@ Never export raw headers, claims or diagnostic verdicts. A collector can drop de
 
 ### Server-side GTM (labelling only)
 
-The Visitor Verdict server-side GTM variable template is in development. It uses published IP rules and browser signals, without cryptographic verification. Rules come from [jsDelivr, pinned to `sgtm-rules-v1.1.1`](https://cdn.jsdelivr.net/gh/Narrativva-Labs/visitor-verdict@sgtm-rules-v1.1.1/dist/sgtm-rules.json); update the pin when adopting a reviewed feed. Use its `vv_type` and `vv_detail` output variables directly in tags; see the [ad-platform recipes](ad-platform-recipes.md). The Node verifier and its optional Poppy/signature verification are separate from this template.
+The Visitor Verdict server-side GTM variable template is in development. It combines published IP rules and browser signals with service-provided signature evidence; the service performs cryptography, the template derives labels. The historical static fallback is [jsDelivr, pinned to `sgtm-rules-v1.1.2`](https://cdn.jsdelivr.net/gh/Narrativva-Labs/visitor-verdict@sgtm-rules-v1.1.2/dist/sgtm-rules.json); update the pin when adopting a reviewed feed. Use its `vv_type` and `vv_detail` output variables directly in tags; see the [ad-platform recipes](ad-platform-recipes.md). Use the live service feed for routine updates; snapshot 1.1.2 is a historical fallback. See the [sGTM setup and service permissions](https://github.com/Narrativva-Labs/visitor-verdict-sgtm#service-and-sandbox-boundaries).
 
 ### Backend orders
 
@@ -96,3 +96,14 @@ For backend-measured agent orders, compute the verdict on the checkout request a
 - No independent study quantifies how bot or agent conversions affect Smart Bidding or Advantage+.
 - Whether GA4 excludes known agents as bots, and whether Google retracts conversions from declared-agent clicks, is unverified.
 - Privacy: this is not legal advice. Check the legal basis for any data you send to ad platforms with your own counsel.
+
+## Integration choice and first-month checks
+
+| Route | Evidence and purchase path | Operation / limits |
+|---|---|---|
+| Web GTM | Browser observations; edit each actual purchase sender | No verification service; plugin/direct-gtag purchases need their own mapping |
+| sGTM | Browser + IP + service-provided signature evidence on routed events | Operate sGTM and configure service access/permissions; see [service setup](https://github.com/Narrativva-Labs/visitor-verdict-sgtm#service-and-sandbox-boundaries) |
+| Vanilla | Browser + bundled Node verifier on collector events | Self-host collector, manage egress and updates; use a separate GA4 property and check plugin routing |
+| Backend order | Evidence captured on the checkout request and retained with order | Implement the order association; a payment webhook alone cannot reconstruct browser/request evidence |
+
+During setup, check consent denied/granted/withdrawn and the real purchase sender and endpoint. In week one, compare label coverage, missing IDs, stream/currency, transaction deduplication and final/B7 timing. During weeks two to four, reconcile purchases with backend/CRM quality and compare UX outcomes for equivalent cohorts. Keep unknown purpose and experimental dom_host separate. Check session boundaries and retention before comparing periods; do not sum overlapping segments. Use [Explorations](analysis/ga4-explorations.md), [SQL/Looker scope](analysis/looker-studio.md) and [ad recipes](ad-platform-recipes.md). These are data-quality and UX checks, never automatic campaign/bidding changes based on VV labels.
