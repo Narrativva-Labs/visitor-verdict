@@ -142,7 +142,7 @@
         }
         if (webmcpCount >= 255) {
           stopWebmcp();
-          if (ended && !observer) { removeListener(w, 'pagehide', hide, listenerOptions); }
+          if (ended && !suspended && !observer) { removeListener(w, 'pagehide', hide, listenerOptions); }
         }
       } catch (ignore) {}
     }
@@ -161,7 +161,7 @@
       removeListener(d, 'toolcancel', webmcpEvent, listenerOptions);
     }
     function watchWebmcp() {
-      if (!canHide || !webmcpCapable) { return; }
+      if (!canHide || !webmcpCapable || webmcpCount >= 255) { return; }
       // Bypass instance methods: polyfills must never receive our internal callback.
       var contexts = [modelContext, legacyContext, d, w], j, target;
       for (j = 0; j < contexts.length; j++) {
@@ -315,7 +315,7 @@
     // Bounded transient samples; targets never leave this closure.
     var cdpClicks = 0, cdpMove = null, cdpMoves = [], cdpDown = null, cdpTarget = null, cdpPoint = null;
     var rapid = false, toolGlobal = false;
-    var rapidField = null, rapidTimes = [], latePublished = false, ended = false, toolTimer = null, toolScans = 0, agentCarrySaved = false, carryAttempts = 0, inputTrimmed = false, inputStopped = false;
+    var rapidField = null, rapidTimes = [], latePublished = false, ended = false, suspended = false, toolTimer = null, toolScans = 0, agentCarrySaved = false, carryAttempts = 0, inputTrimmed = false, inputStopped = false;
     var toolNames = ['puppeteer___ariaQuerySelector', 'puppeteer___ariaQuerySelectorAll', '__codexPlaywrightInjected', '__browserUseClipboardBridge'];
     var toolDelays = [1000, 2000, 4000, 8000, 15000, 30000, 60000];
     function toolValue(name, callable) {
@@ -619,6 +619,7 @@
         consentReplayed = true;
         var event = copyPublication(lastPublication);
         event.traffic_phase = 'final'; event.traffic_replay = 'consent';
+        event.traffic_webmcp = webmcpState(); event.traffic_webmcp_count = webmcpCount;
         return event;
       } catch (ignore) {}
     }
@@ -648,6 +649,7 @@
             if (analyticsGranted && !lastDeliveredGranted) {
               replay = copyPublication(lastPublication);
               replay.traffic_phase = 'final'; replay.traffic_replay = 'consent';
+              replay.traffic_webmcp = webmcpState(); replay.traffic_webmcp_count = webmcpCount;
               lastDeliveredGranted = true;
               if (!pushPublication(replay)) { lastDeliveredGranted = false; consentReplayed = false; analyticsGranted = false; }
             }
@@ -836,7 +838,7 @@
     function watch() {
       try {
         // Without a pagehide listener the observer could never disconnect.
-        if (done || marked || !canHide || typeof w.MutationObserver !== 'function' || !d.documentElement) { return; }
+        if (ended || marked || observer || !canHide || typeof w.MutationObserver !== 'function' || !d.documentElement) { return; }
         observer = new w.MutationObserver(mutated);
         observer.observe(d.documentElement, {childList: true});
         attach();
@@ -847,9 +849,9 @@
         try { observer.disconnect(); } catch (ignore) {}
         observer = null;
       }
-      w.clearTimeout(hostTimer); hostTimer = null; hostCandidates = []; watchedNodes = [];
+      w.clearTimeout(hostTimer); hostTimer = null; hostCandidates = []; watchedNodes = []; watchedBody = null; idWatches = hostWatches = 0;
       removeListener(visibilityTarget, 'visibilitychange', visibility, listenerOptions);
-      if (ended && !webmcpWatching) { removeListener(w, 'pagehide', hide, listenerOptions); }
+      if (ended && !suspended && !webmcpWatching) { removeListener(w, 'pagehide', hide, listenerOptions); }
     }
     for (i = 0; i < config.agentTokens.length; i++) {
       var token = config.agentTokens[i];
@@ -1022,13 +1024,27 @@
         typingField = keyField = rapidField = cdpTarget = null; keyTime = cdpPoint = null;
         typingTimes = []; rapidTimes = []; cdpMoves = []; cdpMove = cdpDown = null;
         for (i = 0; i < events.length; i++) { removeListener(inputTarget, events[i], interact, listenerOptions); }
-        w.clearTimeout(toolTimer);
+        w.clearTimeout(toolTimer); toolTimer = null;
       }
       if (ended || !canHide) { removeListener(visibilityTarget, 'visibilitychange', visibility, listenerOptions); }
+      if (ended && !suspended || !canHide) { removeListener(w, 'pageshow', show, listenerOptions); }
       // Live marker/WebMCP watches keep pagehide until they disconnect.
-      if (ended && !observer && !webmcpWatching) { removeListener(w, 'pagehide', hide, listenerOptions); }
+      if (ended && !suspended && !observer && !webmcpWatching) { removeListener(w, 'pagehide', hide, listenerOptions); }
     }
-    function hide() { ended = true; stopWebmcp(); unwatch(); finish(); cleanup(); }
+    function hide(event) {
+      suspended = !!(event && event.persisted); ended = true;
+      stopWebmcp(); unwatch(); finish(); cleanup();
+      if (!suspended) { removeListener(w, 'pageshow', show, listenerOptions); }
+    }
+    function show(event) {
+      if (!suspended || !event || !event.persisted) { return; }
+      suspended = false; ended = false;
+      inputTrimmed = inputStopped = false;
+      listenInput();
+      addListener(visibilityTarget, 'visibilitychange', visibility, listenerOptions);
+      watchWebmcp(); check(); watch();
+      visibility(); tools(true); late(); scheduleTools();
+    }
     function finish() {
       if (done) { return; }
       done = true; cleanup();
@@ -1076,11 +1092,15 @@
       removeListener(inputTarget, 'tc-passive', noop, passive);
     } catch (ignore) { listenerOptions = true; }
     function noop() {}
-    try {
-      for (i = 0; i < events.length; i++) {
-        if (events[i] === 'pointermove' && (mobile || embedded || !(chromium || desktop))) { continue; }
-        if (!addListener(inputTarget, events[i], interact, listenerOptions)) { observesInput = false; }
+    function listenInput() {
+      for (var j = 0; j < events.length; j++) {
+        if (events[j] === 'pointermove' && (mobile || embedded || !(chromium || desktop))) { continue; }
+        if (!addListener(inputTarget, events[j], interact, listenerOptions)) { observesInput = false; }
       }
+    }
+    try {
+      listenInput();
+      addListener(w, 'pageshow', show, listenerOptions);
       canHide = addListener(w, 'pagehide', hide, listenerOptions); addListener(visibilityTarget, 'visibilitychange', visibility, listenerOptions);
       if (config.replayOnConsent) {
         watchConsent(config.dataLayerName, true);

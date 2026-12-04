@@ -3,6 +3,10 @@
 ## Unreleased
 
 - Merge server 0.7.0–0.8.1 and update to [server 0.8.2](server/CHANGELOG.md): IP mismatch safeguards, 0.8.x token classes and taxonomy (`unclassified`, `crawler_unverified`), strict registry URLs and APIs-Google; add Keenable, Sofya (including UA-only Sofya-User), two MiddleNetwork signing identities and complete per-entry purpose policy replacement.
+- Restore marker, TG, input and WebMCP observation after persisted BFCache pageshow without repeating initial or ordinary final publications.
+- Refresh WebMCP enum/count from private state for consent replay, keeping historical publications and carry provenance unchanged.
+- Match the CSP current-class template to B7 verified server precedence with field-scoped read permissions; reject crawler/intermediary promotion.
+- Correct README CP+KT/TG corroboration and twelve-input KT timing; clarify zero intervals in the registry and add regression contracts.
 
 - Bundle the CSP-safe sandboxed variable template `VV - traffic_detail` (`gtm/templates/vv-traffic-detail.tpl`) in `gtm/container-import.json` and map its GA4 `traffic_detail` event parameter alongside the existing publication fields (no Custom JavaScript `unsafe-eval` dependency).
 - Standardise reporting on two dimensions: browser `traffic_class` + `traffic_detail` (`agent|claim|phase|replay`, including `late` and `consent` replays), or server `vv_type` + `vv_detail`; update setup, reporting, privacy and SQL guidance. Detector and server library unchanged.
