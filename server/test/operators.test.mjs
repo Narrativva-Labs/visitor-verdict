@@ -24,6 +24,8 @@ const operators = [
   { name: 'manus', identity: 'https://api.manus.im', purpose: 'user_directed' },
   { name: 'google', identity: 'https://agent.bot.goog', purpose: 'user_directed', label: 'g' },
   { name: 'openai', identity: 'https://chatgpt.com', purpose: 'user_directed' },
+  { name: 'middlenetwork', identity: 'https://user-bot.middle.network', purpose: 'user_directed' },
+  { name: 'middlenetwork', identity: 'https://check-bot.middle.network', purpose: 'crawler' },
 ];
 function keyPair(kid) {
   const pair = generateKeyPairSync('ed25519');
@@ -120,7 +122,7 @@ test('registry: added operators have exact HTTPS identities and allowlisted dire
     assert.equal(o.verifiedByCapture, name === 'openai');
   }
   assert.equal(entry('https://www.browserbase.com').intermediary, true);
-  assert.equal(defaultRegistry.filter((o) => o.directoryUrl).length, 9);
+  assert.equal(defaultRegistry.filter((o) => o.directoryUrl).length, 11);
   assert.ok(entry('https://muse.ai').evidence.some((e) => e.level === 'observed'));
   for (const o of defaultRegistry)
     assert.equal(
@@ -150,7 +152,12 @@ for (const { name, identity, purpose, label = 'sig1' } of operators) {
     assert.equal(v.verified.keyidForm, name === 'google' ? 'kid' : 'thumbprint');
     assert.deepEqual(urls, [entry(identity).directoryUrl]);
     assert.deepEqual(visitorLabels({ verdict: v, browserClass: 'human', browserPhase: 'final' }), {
-      vv_type: purpose === 'intermediary' ? 'automation_verified' : 'agent_verified',
+      vv_type:
+        purpose === 'intermediary'
+          ? 'automation_verified'
+          : purpose === 'crawler'
+            ? 'crawler_verified'
+            : 'agent_verified',
       vv_detail: `${name}|signature_valid|${purpose}|signature_agent|human|final`,
     });
   });
@@ -672,7 +679,7 @@ test('purpose mappings cannot declare intermediary or conflict with its flag', (
   }
 });
 
-test('blocking provisional Muse leaves eight of nine directories loaded and a failed refresh', async () => {
+test('blocking provisional Muse leaves ten of eleven directories loaded and a failed refresh', async () => {
   let failMuse;
   const blocked = new Promise((_, reject) => {
     failMuse = reject;
@@ -685,7 +692,7 @@ test('blocking provisional Muse leaves eight of nine directories loaded and a fa
   });
   const warming = verifier.warm();
   await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual(verifier.status().directories, { loaded: 8, total: 9 });
+  assert.deepEqual(verifier.status().directories, { loaded: 10, total: 11 });
   failMuse(new Error('egress blocked'));
   const result = await warming;
   assert.deepEqual(result.failed, [entry('https://muse.ai').directoryUrl]);

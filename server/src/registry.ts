@@ -388,5 +388,6 @@ export const defaultRegistry: Registry = operators.map((operator) => ({
           : 'Claim-only attribution; the linked source does not establish a verification method.',
     },
   ],
-  purposes: purposePolicies[operator.operator],
+  // Per-identity purposes (one operator, several signing identities) win over the operator-wide policy.
+  purposes: operator.purposes ?? purposePolicies[operator.operator],
 }));

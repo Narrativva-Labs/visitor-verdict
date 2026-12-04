@@ -57,6 +57,80 @@ export const additionalOperators: Operator[] = [
     ipLists: [{ name: 'sofyabot', url: 'https://sofya.co/bot/ips.json', uaTokens: ['SofyaBot'] }],
   },
   {
+    operator: 'middlenetwork',
+    signatureAgent: 'https://user-bot.middle.network',
+    directoryUrl: 'https://user-bot.middle.network/.well-known/http-message-signatures-directory',
+    verifiedByCapture: false,
+    checked: '2026-12-04',
+    source: 'https://middle.network/bot/user/',
+    extraUaTokens: ['MiddleNetwork-User'],
+    ipLists: [],
+    purposes: {
+      signatureAgent: 'user_directed',
+      uaTokens: { 'MiddleNetwork-User': 'user_directed' },
+      sources: ['https://middle.network/bot/'],
+      checked: '2026-12-04',
+    },
+    evidence: [
+      {
+        level: 'documented',
+        source: 'https://middle.network/bot/',
+        checked: '2026-12-04',
+        note: 'On-demand diagnostic fetcher; contacts only a domain or URL a person, API caller or MCP client submitted. Own Ed25519 key and Signature-Agent directory.',
+      },
+      {
+        level: 'observed',
+        source: 'https://user-bot.middle.network/.well-known/http-message-signatures-directory',
+        checked: '2026-12-04',
+        note: 'Live HTTPS directory: HTTP 200, 1 Ed25519 key, signed directory response. No local signed request capture.',
+      },
+      {
+        level: 'documented',
+        source:
+          'https://github.com/arcjet/well-known-bots/commit/031edeed36ad7e0df663b504052d914f2c6a4422',
+        checked: '2026-12-04',
+        note: 'Listed by Arcjet well-known-bots (2026-12-03) with web-bot-auth verification.',
+      },
+    ],
+  },
+  {
+    operator: 'middlenetwork',
+    signatureAgent: 'https://check-bot.middle.network',
+    directoryUrl: 'https://check-bot.middle.network/.well-known/http-message-signatures-directory',
+    verifiedByCapture: false,
+    checked: '2026-12-04',
+    source: 'https://middle.network/bot/check/',
+    extraUaTokens: ['MiddleNetwork-Check'],
+    ipLists: [],
+    purposes: {
+      signatureAgent: 'crawler',
+      uaTokens: { 'MiddleNetwork-Check': 'crawler' },
+      sources: ['https://middle.network/bot/'],
+      checked: '2026-12-04',
+    },
+    evidence: [
+      {
+        level: 'documented',
+        source: 'https://middle.network/bot/',
+        checked: '2026-12-04',
+        note: 'Operator-initiated scheduled header checker (robots.txt, then at most one HEAD request); no person behind an individual request. Own Ed25519 key and Signature-Agent directory.',
+      },
+      {
+        level: 'observed',
+        source: 'https://check-bot.middle.network/.well-known/http-message-signatures-directory',
+        checked: '2026-12-04',
+        note: 'Live HTTPS directory: HTTP 200, 1 Ed25519 key, signed directory response. No local signed request capture.',
+      },
+      {
+        level: 'documented',
+        source:
+          'https://github.com/arcjet/well-known-bots/commit/031edeed36ad7e0df663b504052d914f2c6a4422',
+        checked: '2026-12-04',
+        note: 'Listed by Arcjet well-known-bots (2026-12-03) with web-bot-auth verification.',
+      },
+    ],
+  },
+  {
     operator: 'commoncrawl',
     verifiedByCapture: false,
     checked,

@@ -271,9 +271,9 @@ suffix mismatch, or forward ENODATA/ENOTFOUND, yields
 
 ## Upgrade to 0.6.x
 
-Version 0.6.1 has nine WBA directories, plus two Poppy documents when enabled (11 warm targets). Permit outbound HTTPS on port 443 to these exact hosts as needed by the default registry:
+The default registry has eleven WBA directories (nine in 0.6.1), plus two Poppy documents when enabled (13 warm targets). Permit outbound HTTPS on port 443 to these exact hosts as needed by the default registry:
 
-`agent.bot.goog`, `api.manus.im`, `app.keenable.ai`, `assistbot.duckduckgo.com`, `chatgpt.com`, `claude.com`, `cloudsurf.shopify.io`, `developers.google.com`, `duckduckgo.com`, `index.commoncrawl.org`, `mistral.ai`, `muse.ai`, `openai.com`, `search.developer.apple.com`, `search.seznam.cz`, `searchadvisor.naver.com`, `sofya.co`, `web-bot-auth.cloudflare-browser-rendering-085.workers.dev`, `www.bing.com`, `www.browserbase.com`, `www.kernel.sh`, `www.kimi.ai`, `www.perplexity.ai`.
+`agent.bot.goog`, `api.manus.im`, `app.keenable.ai`, `assistbot.duckduckgo.com`, `chatgpt.com`, `check-bot.middle.network`, `claude.com`, `cloudsurf.shopify.io`, `developers.google.com`, `duckduckgo.com`, `index.commoncrawl.org`, `mistral.ai`, `muse.ai`, `openai.com`, `search.developer.apple.com`, `search.seznam.cz`, `searchadvisor.naver.com`, `sofya.co`, `user-bot.middle.network`, `web-bot-auth.cloudflare-browser-rendering-085.workers.dev`, `www.bing.com`, `www.browserbase.com`, `www.kernel.sh`, `www.kimi.ai`, `www.perplexity.ai`.
 
 Poppy uses only the pinned `muse.ai` metadata and JWKS URLs. DNS egress to the configured resolver is needed only when reverse DNS is enabled. Blocked sources produce incomplete evidence; traffic remains labelled and forwarded. Muse attribution remains provisional and may be omitted from a custom registry.
 

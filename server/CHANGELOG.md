@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Add Keenable (`keenable`: `KeenableBot` crawler and `Keenable-User` `user_directed` via separate JSON IP feeds on `app.keenable.ai`) and Sofya (`sofya`: `SofyaBot` crawler via JSON IP feed on `sofya.co`) to the server registry and purpose policies (checked 2026-12-02). Outbound IP-feed egress allowlists add `app.keenable.ai` and `sofya.co`; startup WBA directory count remains nine.
+- Add MiddleNetwork (`middlenetwork`, checked 2026-12-04, listed by Arcjet well-known-bots 2026-12-03) as two Web Bot Auth identities with their own directories and purposes: `https://user-bot.middle.network` (`MiddleNetwork-User`, on-demand diagnostic fetch for a submitted URL, `user_directed`) and `https://check-bot.middle.network` (`MiddleNetwork-Check`, scheduled header checker, `crawler` → `crawler_verified`). Startup WBA directory count is now eleven. Registry entries may carry their own `purposes`, which take precedence over the operator-wide policy (needed when one operator has several signing identities).
 
 ## 0.6.1 — 2026-11-23
 
