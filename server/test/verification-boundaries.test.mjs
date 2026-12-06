@@ -322,3 +322,37 @@ test('ipv4Only reverse-DNS rules never query IPv6 clients', async () => {
   await v.verify(uaReq('TestBot/1.0', '2001:db8::1'));
   assert.equal(reverse, 0);
 });
+
+// Post-quantum web-bot-auth (cloudflare/web-bot-auth, Dec 2026): ML-DSA-44 alone or next to Ed25519.
+// Not verifiable here yet; it must never read as a spoof, and a valid Ed25519 signature still wins.
+const mldsa = (label) => label + '=:' + Buffer.alloc(2420, 7).toString('base64') + ':';
+
+test('ML-DSA-44 signature with alg is unsupported, never bot_spoofed', async () => {
+  const r = signed({ extraParams: ';alg="ml-dsa-44"' });
+  r.headers.signature = mldsa('s');
+  const v = await verifier.verify(r);
+  assert.deepEqual([v.verification, v.reason], ['none', 'unsupported_algorithm']);
+  assert.notEqual(visitorLabels({ verdict: v }).vv_type, 'bot_spoofed');
+});
+
+test('ML-DSA-44-sized signature without alg is unsupported, not invalid length', async () => {
+  const r = signed();
+  r.headers.signature = mldsa('s');
+  const v = await verifier.verify(r);
+  assert.deepEqual([v.verification, v.reason], ['none', 'unsupported_algorithm']);
+  assert.notEqual(visitorLabels({ verdict: v }).vv_type, 'bot_spoofed');
+});
+
+test('dual Ed25519 + ML-DSA-44 signatures verify through Ed25519', async () => {
+  const r = signed();
+  const pq = signed({ label: 'pq', kid: 'pq-key', extraParams: ';alg="ml-dsa-44"' });
+  r.headers['signature-input'] += ', ' + pq.headers['signature-input'];
+  r.headers.signature += ', ' + mldsa('pq');
+  const v = await verifier.verify(r);
+  assert.equal(v.verification, 'signature_valid');
+  assert.deepEqual(v.signatures.map((s) => [s.label, s.result, s.reason]).sort(), [
+    ['pq', 'none', 'unsupported_algorithm'],
+    ['s', 'signature_valid', v.signatures.find((s) => s.label === 's').reason],
+  ]);
+  assert.notEqual(visitorLabels({ verdict: v }).vv_type, 'bot_spoofed');
+});

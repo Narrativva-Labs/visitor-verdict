@@ -8,6 +8,9 @@ import { checkSignaturePolicy } from './policy.js';
 import type { AgentCache } from './cache.js';
 import type { AgentVerdict, Registry, NonceStore, SignatureResult } from './types.js';
 
+/** FIPS 204 ML-DSA-44 signature size (web-bot-auth post-quantum signatures, Dec 2026). */
+const ML_DSA_44_SIGNATURE_BYTES = 2420;
+
 interface Evaluation {
   result: SignatureResult;
   verified?: AgentVerdict['verified'];
@@ -99,6 +102,9 @@ export async function evaluateSignature(
       throw new Failure('signature_agent_not_covered');
     const operator = env.registry.find((o) => o.signatureAgent === identity);
     if (!identity || !operator?.directoryUrl) throw new Failure('untrusted_signature_agent', true);
+    // A 2420-byte value is an ML-DSA-44 signature sent without `alg`: unverifiable here, not malformed.
+    if (sig[0].byteLength === ML_DSA_44_SIGNATURE_BYTES)
+      throw new Failure('unsupported_algorithm', true);
     if (sig[0].byteLength !== 64) throw new Failure('invalid_signature_length');
     const bytes = Buffer.from(sig[0]);
     const base = signatureBase(env.context, env.headers, inner, { ...env.fields, label });
