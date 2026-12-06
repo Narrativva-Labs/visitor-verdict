@@ -122,6 +122,7 @@ export interface AgentVerdict {
     | 'ip_match'
     | 'ip_mismatch'
     | 'none';
+  /** alg_key_mismatch is indeterminate: the declared alg disagrees with the trusted key. */
   reason: string;
   /** Trust in the transport IP used for negative range evidence. */
   ipTrusted?: boolean;
@@ -146,6 +147,7 @@ export interface AgentVerdict {
 export interface SignatureResult {
   label: string;
   result: 'signature_valid' | 'signature_invalid' | 'none';
+  /** alg_key_mismatch is indeterminate: the declared alg disagrees with the trusted key. */
   reason: string;
   /** Successful dictionary attribution; absent for legacy bare-string identities. */
   attribution?: 'label' | 'relabeled';

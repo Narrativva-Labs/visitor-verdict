@@ -1,5 +1,6 @@
 import type { InnerList } from 'structured-headers';
 import type { AgentRequest, AgentVerdict, SignatureResult } from './types.js';
+import { supportsMlDsa44 } from './keys.js';
 import { Failure } from './errors.js';
 import { normalizeAuthority, type Context } from './fields.js';
 
@@ -49,7 +50,11 @@ export function checkSignaturePolicy(
   if (expires < now - 30) throw new Failure('expired');
   if (expires < created) throw new Failure('invalid_validity_window');
   if (expires - created > maxLifetimeSeconds) throw new Failure('invalid_validity_window', true);
-  if (params.has('alg') && params.get('alg') !== 'ed25519')
+  if (
+    params.has('alg') &&
+    params.get('alg') !== 'ed25519' &&
+    !(params.get('alg') === 'ml-dsa-44' && supportsMlDsa44)
+  )
     throw new Failure('unsupported_algorithm', true);
   if (
     !inner[0].some(

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0 — 2026-12-06
+
+- Verify native ML-DSA-44 Web Bot Auth signatures, with optional alg and RFC 9964 AKP thumbprints. Mixed directories retain supported keys and reject private AKP material; runtime detection preserves Ed25519-only behavior on Node 22 without dependencies or polyfills.
+- Return indeterminate `alg_key_mismatch` when the declared algorithm disagrees with the trusted key. Trusted cryptographic mismatches remain `bot_spoofed`; a valid direct signature still wins over invalid or unverifiable peers in dual signatures.
+- Add real generated-key ML-DSA regressions (explicit skips where unavailable), an isolated unsupported-runtime test, and Node 26 to the server CI matrix. Node engines remain >=22.
+
 ## 0.8.2 — 2026-12-04
 
 - Add Keenable (`keenable`: `KeenableBot` crawler and `Keenable-User` `user_directed` via separate JSON IP feeds on `app.keenable.ai`) and Sofya (`sofya`: `SofyaBot` crawler via JSON IP feed on `sofya.co`) to the server registry and purpose policies (checked 2026-12-02). Outbound IP-feed egress allowlists add `app.keenable.ai` and `sofya.co`; these additions do not add WBA directories.

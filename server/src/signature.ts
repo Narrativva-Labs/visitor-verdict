@@ -3,7 +3,7 @@ import { createHash, verify } from 'node:crypto';
 import type { Dictionary, InnerList } from 'structured-headers';
 import { signatureBase, type AgentClaims, type Context, type SignatureFields } from './fields.js';
 import { Failure, failure } from './errors.js';
-import { publicKeys, activeKey, withKidAliases } from './keys.js';
+import { publicKeys, activeKey, withKidAliases, supportsMlDsa44 } from './keys.js';
 import { checkSignaturePolicy } from './policy.js';
 import type { AgentCache } from './cache.js';
 import type { AgentVerdict, Registry, NonceStore, SignatureResult } from './types.js';
@@ -102,10 +102,11 @@ export async function evaluateSignature(
       throw new Failure('signature_agent_not_covered');
     const operator = env.registry.find((o) => o.signatureAgent === identity);
     if (!identity || !operator?.directoryUrl) throw new Failure('untrusted_signature_agent', true);
-    // A 2420-byte value is an ML-DSA-44 signature sent without `alg`: unverifiable here, not malformed.
-    if (sig[0].byteLength === ML_DSA_44_SIGNATURE_BYTES)
+    // Preserve the size-only fallback on runtimes without native ML-DSA support.
+    if (!supportsMlDsa44 && sig[0].byteLength === ML_DSA_44_SIGNATURE_BYTES)
       throw new Failure('unsupported_algorithm', true);
-    if (sig[0].byteLength !== 64) throw new Failure('invalid_signature_length');
+    if (sig[0].byteLength !== 64 && sig[0].byteLength !== ML_DSA_44_SIGNATURE_BYTES)
+      throw new Failure('invalid_signature_length');
     const bytes = Buffer.from(sig[0]);
     const base = signatureBase(env.context, env.headers, inner, { ...env.fields, label });
     const trace = env.directoryLoads?.get(operator.directoryUrl) ?? { fetched: false };
@@ -144,6 +145,13 @@ export async function evaluateSignature(
     checkActive(env.signal);
     let key = keys.get(keyid);
     if (!key || !activeKey(key, env.now)) throw new Failure('unknown_keyid', true);
+    const checkKey = (record: NonNullable<typeof key>) => {
+      if (inner[1].has('alg') && inner[1].get('alg') !== record.algorithm)
+        throw new Failure('alg_key_mismatch', true);
+      const length = record.algorithm === 'ml-dsa-44' ? ML_DSA_44_SIGNATURE_BYTES : 64;
+      if (bytes.length !== length) throw new Failure('invalid_signature_length');
+    };
+    checkKey(key);
     if (!verify(null, Buffer.from(base, 'ascii'), key.key, bytes)) {
       if (keyid !== key.thumbprint && !trace.fetched) {
         if (env.cacheOnly) {
@@ -167,6 +175,7 @@ export async function evaluateSignature(
         checkActive(env.signal);
         key = keys.get(keyid);
         if (!key || !activeKey(key, env.now)) throw new Failure('unknown_keyid', true);
+        checkKey(key);
         if (!verify(null, Buffer.from(base, 'ascii'), key.key, bytes))
           throw new Failure('crypto_mismatch');
       } else throw new Failure('crypto_mismatch');

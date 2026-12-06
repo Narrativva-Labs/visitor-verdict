@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, createHash } from 'node:crypto';
+import { supportsMlDsa44 } from '../dist/keys.js';
 import { createVerifier, visitorLabels } from '../dist/index.js';
 import {
   clock,
@@ -324,22 +325,28 @@ test('ipv4Only reverse-DNS rules never query IPv6 clients', async () => {
 });
 
 // Post-quantum web-bot-auth (cloudflare/web-bot-auth, Dec 2026): ML-DSA-44 alone or next to Ed25519.
-// Not verifiable here yet; it must never read as a spoof, and a valid Ed25519 signature still wins.
+// Node 22 retains its unsupported fallback; native runtimes resolve the referenced key.
 const mldsa = (label) => label + '=:' + Buffer.alloc(2420, 7).toString('base64') + ':';
 
-test('ML-DSA-44 signature with alg is unsupported, never bot_spoofed', async () => {
+test('ML-DSA-44 signature with Ed25519 key is indeterminate, never bot_spoofed', async () => {
   const r = signed({ extraParams: ';alg="ml-dsa-44"' });
   r.headers.signature = mldsa('s');
   const v = await verifier.verify(r);
-  assert.deepEqual([v.verification, v.reason], ['none', 'unsupported_algorithm']);
+  assert.deepEqual(
+    [v.verification, v.reason],
+    ['none', supportsMlDsa44 ? 'alg_key_mismatch' : 'unsupported_algorithm'],
+  );
   assert.notEqual(visitorLabels({ verdict: v }).vv_type, 'bot_spoofed');
 });
 
-test('ML-DSA-44-sized signature without alg is unsupported, not invalid length', async () => {
+test('ML-DSA-44-sized signature without alg follows runtime and key support', async () => {
   const r = signed();
   r.headers.signature = mldsa('s');
   const v = await verifier.verify(r);
-  assert.deepEqual([v.verification, v.reason], ['none', 'unsupported_algorithm']);
+  assert.deepEqual(
+    [v.verification, v.reason],
+    ['none', supportsMlDsa44 ? 'invalid_signature_length' : 'unsupported_algorithm'],
+  );
   assert.notEqual(visitorLabels({ verdict: v }).vv_type, 'bot_spoofed');
 });
 
@@ -351,7 +358,7 @@ test('dual Ed25519 + ML-DSA-44 signatures verify through Ed25519', async () => {
   const v = await verifier.verify(r);
   assert.equal(v.verification, 'signature_valid');
   assert.deepEqual(v.signatures.map((s) => [s.label, s.result, s.reason]).sort(), [
-    ['pq', 'none', 'unsupported_algorithm'],
+    ['pq', 'none', supportsMlDsa44 ? 'unknown_keyid' : 'unsupported_algorithm'],
     ['s', 'signature_valid', v.signatures.find((s) => s.label === 's').reason],
   ]);
   assert.notEqual(visitorLabels({ verdict: v }).vv_type, 'bot_spoofed');
