@@ -371,4 +371,23 @@ export const additionalOperators: Operator[] = [
     extraUaTokens: ['Timpibot'],
     ipLists: [],
   },
+  {
+    operator: 'sunrisetranscription',
+    verifiedByCapture: false,
+    checked: '2026-12-14',
+    source:
+      'https://github.com/ai-robots-txt/ai.robots.txt/commit/c38190b10c2f25ccdd6a2fff1002fdd420e0798d',
+    extraUaTokens: ['SunriseTranscriptionReach'],
+    ipLists: [],
+    evidence: [
+      {
+        level: 'observed',
+        source:
+          'https://github.com/ai-robots-txt/ai.robots.txt/commit/c38190b10c2f25ccdd6a2fff1002fdd420e0798d',
+        checked: '2026-12-14',
+        uaTokens: ['SunriseTranscriptionReach'],
+        note: 'Contributor reports first-hand observation of SunriseTranscriptionReach/1.0 fetching robots.txt, sitemap.xml and other pages. The UA links to sunrisetranscription.com; operator attribution, product class and training purpose are not operator-confirmed. Claim only; no verification method or local request capture.',
+      },
+    ],
+  },
 ];

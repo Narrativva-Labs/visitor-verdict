@@ -376,6 +376,13 @@ Evidence is descriptive metadata, independent of `verifiedByCapture`, and never
 bypasses signature, IP or forward-confirmed DNS verification. Custom registries may
 omit it. Different facts about one operator can have different levels.
 
+`SunriseTranscriptionReach` is a server-only observed UA claim, based on a
+[first-hand report in ai-robots-txt](https://github.com/ai-robots-txt/ai.robots.txt/commit/c38190b10c2f25ccdd6a2fff1002fdd420e0798d)
+(checked 2026-12-14). The reported version is 1.0. Its operator attribution,
+product class and training purpose are not operator-confirmed; no verification
+method is configured. A UA-only match retains unknown purpose and token class,
+yielding the existing `agent_unverified` label without an operator in `vv_detail`.
+
 Gemini-Deep-Research remains supported: the token is observed (Known Agents,
 Dark Visitors and Cloudflare AI-assistant reporting, checked 2026-11-19); its
 mapping to `user-triggered-agents`, `user-triggered-fetchers-google` and
