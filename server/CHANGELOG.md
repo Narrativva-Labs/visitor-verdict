@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Recognize `SunriseTranscriptionReach` as a server-only UA claim with dated `observed` evidence from a first-hand ai-robots-txt report. Keep operator attribution unverified and product class/purpose unknown; add no verification endpoint or browser signal.
+
 ## 0.9.0 — 2026-12-06
 
 - Verify native ML-DSA-44 Web Bot Auth signatures, with optional alg and RFC 9964 AKP thumbprints. Mixed directories retain supported keys and reject private AKP material; runtime detection preserves Ed25519-only behavior on Node 22 without dependencies or polyfills.

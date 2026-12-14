@@ -61,8 +61,8 @@ test('defaultTokenClasses covers all documented tokens explicitly without suffix
   const tokens = serverAgentTokens(defaultRegistry);
   const mapped = tokenClassesFor(defaultRegistry);
   const unmapped = tokens.filter((t) => !Object.hasOwn(mapped, t));
-  // Only Naver's undocumented Blueno is intentionally unmapped.
-  assert.deepEqual(unmapped, ['Blueno']);
+  // Tokens without operator-confirmed product roles remain intentionally unmapped.
+  assert.deepEqual(unmapped, ['Blueno', 'SunriseTranscriptionReach']);
   assert.equal(defaultTokenClasses['meta-externalagent'], 'crawler');
   assert.equal(defaultTokenClasses['Claude-Agent'], 'agent');
   assert.equal(defaultTokenClasses['Google-Agent'], 'agent');

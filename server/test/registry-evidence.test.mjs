@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createVerifier, defaultRegistry } from '../dist/index.js';
+import { createVerifier, defaultRegistry, visitorLabels } from '../dist/index.js';
 import { purposeFor } from '../dist/purpose.js';
 
 const request = (token) => ({
@@ -132,6 +132,44 @@ test('all default registry entries have dated evidence with a source', () => {
     ),
   );
   assert.ok(google.reverseDns.every((rule) => !rule.suffixes.includes('googleusercontent.com')));
+});
+
+test('observed SunriseTranscriptionReach claim stays unverified and unmapped', async () => {
+  const entry = defaultRegistry.find((entry) => entry.operator === 'sunrisetranscription');
+  assert.equal(entry.verifiedByCapture, false);
+  assert.equal(entry.evidence[0].level, 'observed');
+  assert.deepEqual(entry.evidence[0].uaTokens, ['SunriseTranscriptionReach']);
+  const v = createVerifier({
+    registry: defaultRegistry,
+    authorities: ['example.com'],
+    flagSpoofedClaims: true,
+    fetcher: async () => assert.fail('observed UA claim must not fetch'),
+    reverseDns: {
+      enabled: true,
+      resolver: {
+        reverse: async () => assert.fail('observed UA claim must not query DNS'),
+        resolve4: async () => assert.fail('observed UA claim must not query DNS'),
+        resolve6: async () => assert.fail('observed UA claim must not query DNS'),
+      },
+    },
+  });
+  for (const token of ['SunriseTranscriptionReach/1.0', 'sunrisetranscriptionreach/1.0']) {
+    const result = await v.verify(request(token));
+    assert.deepEqual(result.claimed.uaTokens, ['SunriseTranscriptionReach']);
+    assert.equal(result.verified, undefined);
+    assert.equal(result.verification, 'no_signature');
+    assert.equal(result.agent_purpose, 'unknown');
+    assert.equal(result.token_class, 'unknown');
+    assert.deepEqual(visitorLabels({ verdict: result }), {
+      vv_type: 'agent_unverified',
+      vv_detail: 'none|no_signature|unknown|ua_token|-|-',
+    });
+  }
+  for (const token of ['NotSunriseTranscriptionReach/1.0', 'SunriseTranscriptionReach-Other/1.0']) {
+    const result = await v.verify(request(token));
+    assert.deepEqual(result.claimed.uaTokens, []);
+    assert.equal(visitorLabels({ verdict: result }).vv_type, 'unclassified');
+  }
 });
 
 test('IP shared-feed purpose includes eligible tokens with unknown roles', async () => {
