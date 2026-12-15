@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Observe experimental WebMCP `window.toolManager` capability and trusted lifecycle events alongside earlier targets; preserve informational-only reporting and record draft evidence without claiming browser release coverage.
+
 - Add [server 0.9.0](server/CHANGELOG.md): native ML-DSA-44 Web Bot Auth verification, RFC 9964 AKP thumbprints, indeterminate `alg_key_mismatch`, dual-signature coverage and Node 26 CI; retain Node 22 compatibility.
 
 - Merge server 0.7.0–0.8.1 and update to [server 0.8.2](server/CHANGELOG.md): IP mismatch safeguards, 0.8.x token classes and taxonomy (`unclassified`, `crawler_unverified`), strict registry URLs and APIs-Google; add Keenable, Sofya (including UA-only Sofya-User), two MiddleNetwork signing identities and complete per-entry purpose policy replacement.

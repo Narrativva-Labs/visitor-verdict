@@ -58,7 +58,7 @@ To roll back, remove the two readiness triggers from the tag you changed and res
 
 Merge the current container import and review conflicts. Existing object IDs stay stable; **VV - DLV traffic_webmcp** is added as ID 16 (Data Layer Variable, Version 2, key `traffic_webmcp`, no default). The GA4 `traffic_class` tag adds event parameter `traffic_webmcp={{VV - DLV traffic_webmcp}}`. For a manual upgrade, update the detector HTML too. Version 1.3.0 introduced six event mappings; 1.4.0 adds a seventh for the evidence claim; no new firing trigger is required.
 
-Optionally register event-scoped **Traffic WebMCP** for `traffic_webmcp` in GA4 custom definitions. Use `none`, `capable` and `used` as a separate reporting breakdown alongside `traffic_class`. `capable` is browser API exposure, never an agent classification. `used` means a site tool was invoked through the browser's agent integration, including cancellation observations; it does not identify an operator or prove completion. Neither value changes class, score or conversion handling. An absent field from an older detector means unknown, not `none`.
+Optionally register event-scoped **Traffic WebMCP** for `traffic_webmcp` in GA4 custom definitions. Use `none`, `capable` and `used` as a separate reporting breakdown alongside `traffic_class`. `capable` is browser API exposure, never an agent classification. `used` records a trusted WebMCP tool activation or cancellation; it does not prove browser-agent activity, operator identity or completion. The experimental ToolManager draft also permits execution by other documents; see [evidence and limits](how-it-works.md#webmcp-information-130). Neither value changes class, score or conversion handling. An absent field from an older detector means unknown, not `none`.
 
 The detector also exposes `traffic_webmcp_count` (trusted activation/cancellation events, capped at 255 per document); the supplied GA4 tag does not map this count. No tool names, arguments or outputs are collected. Standard publications carry the latest information at publication time. Usage after final can update `__visitorVerdict.webmcp` without another event, so this integration is not a complete invocation log. Console-dispatched events have `isTrusted: false` and must not produce `used`; synthetic trusted fixtures in the contracts only model browser delivery. Review Preview values and normal consent handling before publishing.
 
@@ -218,7 +218,7 @@ classification signal. EventTarget prototype registration rejects ordinary
 polyfill callback spoofing; handlers require an Event with strict isTrusted and
 catch hostile getters. Earlier same-realm scripts can replace platform globals,
 so this cannot establish cryptographic or tamper-proof provenance. Capture listeners
-observe window, document and both modelContext locations; repeated delivery of the
+observe window, document, window.toolManager and both modelContext locations; repeated delivery of the
 same event is deduplicated. At 255 observations listeners disconnect.
 
 **GA4 undercounts WebMCP usage after the final event (normally 8 seconds).** Later

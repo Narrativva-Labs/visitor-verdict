@@ -113,10 +113,11 @@
     var agent = '', marked = false, agentPublished = false, latest = '', observer = null, canHide = false;
     var watchedBody = null, idWatches = 0, hostWatches = 0, hostCandidates = [], hostTimer = null, watchedNodes = [];
     // Informational only: never add a scoring signal or carry WebMCP across pages.
-    var modelContext = null, legacyContext = null, webmcpCapable = false, webmcpCount = 0, webmcpWatching = false;
+    var modelContext = null, legacyContext = null, toolManager = null, webmcpCapable = false, webmcpCount = 0, webmcpWatching = false;
     try { modelContext = d.modelContext; } catch (ignore) {}
     try { legacyContext = n.modelContext; } catch (ignore) {}
-    webmcpCapable = !!(modelContext || legacyContext);
+    try { toolManager = w.toolManager; } catch (ignore) {}
+    webmcpCapable = !!(modelContext || legacyContext || toolManager);
     function webmcpState() { return webmcpCount ? 'used' : webmcpCapable ? 'capable' : 'none'; }
     var lastWebmcpEvent = null, webmcpTargets = [], trustedGetter = null;
     try {
@@ -163,7 +164,7 @@
     function watchWebmcp() {
       if (!canHide || !webmcpCapable || webmcpCount >= 255) { return; }
       // Bypass instance methods: polyfills must never receive our internal callback.
-      var contexts = [modelContext, legacyContext, d, w], j, target;
+      var contexts = [toolManager, modelContext, legacyContext, d, w], j, target;
       for (j = 0; j < contexts.length; j++) {
         target = contexts[j];
         try {

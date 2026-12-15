@@ -2731,38 +2731,45 @@ export async function runContracts(detectorSource) {
     const frame = fixture({modify: ({window, document}) => {
       window.top = {};
       Object.defineProperty(document, 'modelContext', {get() {reads++; return {};}});
+      Object.defineProperty(window, 'toolManager', {get() {reads++; return {};}});
     }});
     assert.equal(reads, 0); assert.equal(frame.window.__visitorVerdict, undefined);
-    const deferred = fixture({modify: ({document}) => {
+    const deferred = fixture({modify: ({window, document}) => {
       document.prerendering = true;
       Object.defineProperty(document, 'modelContext', {get() {reads++; return {};}});
+      Object.defineProperty(window, 'toolManager', {get() {reads++; return {};}});
     }});
     assert.equal(reads, 0); assert.equal(deferred.window.dataLayer.length, 0);
     deferred.document.prerendering = false; deferred.emit('prerenderingchange');
-    assert.equal(reads, 1); assert.equal(deferred.window.__visitorVerdict.webmcp, 'capable');
-    const blocked = fixture({modify: ({document, navigator}) => {
+    assert.equal(reads, 2); assert.equal(deferred.window.__visitorVerdict.webmcp, 'capable');
+    const blocked = fixture({modify: ({window, document, navigator}) => {
       document.modelContext = {addEventListener() {throw Error('blocked');}, removeEventListener() {throw Error('blocked');},
         registerTool() {throw Error('must not call tools');}};
       Object.defineProperty(navigator, 'modelContext', {get() {throw Error('blocked');}});
+      Object.defineProperty(window, 'toolManager', {get() {throw Error('blocked');}});
     }});
     blocked.emit('pagehide'); assert.equal(blocked.window.__visitorVerdict.class, 'human');
     assert.equal(blocked.window.__visitorVerdict.webmcp, 'capable');
   });
   await test('WebMCP capability is sampled once, independent of class and scoring', () => {
-    for (const location of ['document', 'navigator', 'both', 'none', 'throw']) {
+    for (const location of ['document', 'navigator', 'both', 'toolManager', 'none', 'throw']) {
       let reads = 0;
-      const f = fixture({modify: ({document, navigator}) => {
+      const f = fixture({modify: ({window, document, navigator}) => {
         if (location === 'document' || location === 'both') Object.defineProperty(document, 'modelContext', {get() {reads++; return {};}});
         if (location === 'navigator' || location === 'both') navigator.modelContext = {};
-        if (location === 'throw') Object.defineProperty(document, 'modelContext', {get() {throw Error('blocked');}});
+        if (location === 'toolManager') Object.defineProperty(window, 'toolManager', {get() {reads++; return {};}});
+        if (location === 'throw') for (const [target, key] of [[document, 'modelContext'], [navigator, 'modelContext'], [window, 'toolManager']]) {
+          Object.defineProperty(target, key, {get() {throw Error('blocked');}});
+        }
       }});
-      const capable = ['document', 'navigator', 'both'].includes(location);
+      const capable = ['document', 'navigator', 'both', 'toolManager'].includes(location);
       assert.equal(f.window.__visitorVerdict.webmcp, capable ? 'capable' : 'none');
       assert.equal(f.window.__visitorVerdict.class, 'human');
-      f.navigator.modelContext = {};
+      if (location !== 'throw') f.navigator.modelContext = {};
+      if (location !== 'throw' && location !== 'toolManager') f.window.toolManager = {};
       f.advance(8000);
       assert.equal(f.window.__visitorVerdict.webmcp, capable ? 'capable' : 'none');
-      assert.equal(reads, location === 'document' || location === 'both' ? 1 : 0);
+      assert.equal(reads, ['document', 'both', 'toolManager'].includes(location) ? 1 : 0);
       assert.equal(f.window.__visitorVerdict.webmcpCount, 0);
       f.emit('pagehide');
     }
@@ -2780,11 +2787,13 @@ export async function runContracts(detectorSource) {
     f.window.dataLayer.push(consent('granted')); assert.equal(publications(f).length, 3);
   });
   await test('BFCache restores marker, TG and WebMCP observation without duplicate lifecycle publications', () => {
-    for (const beforeFinal of [true, false]) for (const mode of ['marker', 'TG', 'TGpoll', 'webmcp']) {
+    for (const beforeFinal of [true, false]) for (const mode of ['marker', 'TG', 'TGpoll', 'webmcp', 'toolManager']) {
       const dom = markerDOM();
       let target;
       const f = fixture({modify: env => {
-        dom.modify(env); target = new env.window.EventTarget(); target.handlers = {}; env.document.modelContext = target;
+        dom.modify(env); target = new env.window.EventTarget(); target.handlers = {};
+        if (mode === 'toolManager') env.window.toolManager = target;
+        else env.document.modelContext = target;
       }});
       if (!beforeFinal) f.advance(8000);
       for (let cycle = 0; cycle < 2; cycle++) {
@@ -2798,7 +2807,7 @@ export async function runContracts(detectorSource) {
       }
       if (mode === 'marker') {dom.insert('codex-agent-overlay-root'); assert.equal(f.window.__visitorVerdict.class, 'declared_agent');}
       if (mode === 'TG') {f.window.__codexPlaywrightInjected = true; f.emit('click', {isTrusted: true}); assert.equal(f.window.__visitorVerdict.class, 'suspicious');}
-      if (mode === 'webmcp') {
+      if (mode === 'webmcp' || mode === 'toolManager') {
         f.emit('toolactivated', {isTrusted: true});
         target.handlers.toolcancel(new f.window.Event('toolcancel', {isTrusted: true}));
         assert.equal(f.window.__visitorVerdict.webmcpCount, 2);
@@ -2823,10 +2832,14 @@ export async function runContracts(detectorSource) {
     assert.ok(kt.includes('zero intervals allowed')); assert.ok(!kt.includes('positive intervals'));
   });
   await test('WebMCP trusted lifecycle observations are bounded, frozen and page-local', () => {
-    for (const legacy of [false, true]) {
+    for (const location of ['document', 'navigator', 'toolManager']) {
       const handlers = {};
       let context;
-      const f = fixture({modify: ({window, document, navigator}) => {context = new window.EventTarget(); context.handlers = handlers; (legacy ? navigator : document).modelContext = context;}});
+      const f = fixture({modify: ({window, document, navigator}) => {
+        context = new window.EventTarget(); context.handlers = handlers;
+        if (location === 'toolManager') window.toolManager = context;
+        else (location === 'navigator' ? navigator : document).modelContext = context;
+      }});
       const send = (name, event) => handlers[name]?.(new f.window.Event(name, event));
       const initial = f.window.__visitorVerdict;
       for (const isTrusted of [false, undefined, null, 1, 'true']) send('toolactivated', {isTrusted});
@@ -2875,19 +2888,22 @@ export async function runContracts(detectorSource) {
     }
   });
   await test('WebMCP native EventTargets bypass instance spoofing and reject dispatched synthetic Events', () => {
-    let calls=0, target;
-    const f=fixture({modify:({window,navigator})=>{
-      window.Event=Event; window.EventTarget=EventTarget;
-      target=new EventTarget();
-      target.addEventListener=()=>{calls++; throw Error('must bypass');};
-      target.removeEventListener=()=>{throw Error('must bypass');};
-      navigator.modelContext=target;
-    }});
-    f.listeners.toolactivated(Object.setPrototypeOf({isTrusted:true}, Event.prototype));
-    target.dispatchEvent(new Event('toolactivated'));
-    target.dispatchEvent(new Event('toolcancel'));
-    assert.equal(calls,0); assert.equal(f.window.__visitorVerdict.webmcpCount,0);
-    f.emit('pagehide');
+    for (const location of ['navigator', 'toolManager']) {
+      let calls=0, target;
+      const f=fixture({modify:({window,navigator})=>{
+        window.Event=Event; window.EventTarget=EventTarget;
+        target=new EventTarget();
+        target.addEventListener=()=>{calls++; throw Error('must bypass');};
+        target.removeEventListener=()=>{throw Error('must bypass');};
+        if (location === 'toolManager') window.toolManager=target;
+        else navigator.modelContext=target;
+      }});
+      f.listeners.toolactivated(Object.setPrototypeOf({isTrusted:true}, Event.prototype));
+      target.dispatchEvent(new Event('toolactivated'));
+      target.dispatchEvent(new Event('toolcancel'));
+      assert.equal(calls,0); assert.equal(f.window.__visitorVerdict.webmcpCount,0);
+      f.emit('pagehide');
+    }
   });
   await test('WebMCP rejects plain-object callbacks and catches throwing getters', () => {
     let calls = 0;
