@@ -37,7 +37,7 @@ In a 2026-11-20 ChatGPT agent smoke test on one demo shop, 32 captured requests 
 
 **Experimental automation window signal (AW, 1.5.0):** Linux desktop windows with an emulated viewport shape contribute 3 points with one corroborator; unavailable WebGL together with startup Notification denied or Chromium brands without Google Chrome directly yields `suspicious`, including during clicks/scrolls. This direct rule cannot seed CS carry without independently sufficient ordinary evidence. A source-based Linux ARM + SwiftShader variant uses architecture only when already exposed; no high-entropy request is added. This can also match headed Playwright/CDP, never identifies ChatGPT or an operator, and excludes known fullscreen, PWA, PiP, Electron and mobile contexts. See [checks, limits and evidence](docs/how-it-works.md#signals).
 
-**WebMCP information (1.3.0):** `traffic_webmcp` reports `none`, `capable` (API exposed at start) or `used` (trusted browser tool lifecycle observed), independently of the traffic class. Capability alone never means an agent; usage means a site tool was invoked through the browser agent integration, including cancellation. No tool content is read. See [semantics and limits](docs/how-it-works.md#webmcp-information-130) and [GTM migration](docs/ga4-reporting.md#webmcp-reporting-and-migration-to-130).
+**WebMCP information (1.3.0):** `traffic_webmcp` reports `none`, `capable` (API exposed at start) or `used` (trusted WebMCP tool lifecycle observed), independently of the traffic class. Capability alone never means an agent; usage records activation or cancellation, without proving browser-agent activity or identity. Supports the experimental `window.toolManager` draft and earlier model-context targets. No tool content is read. See [semantics and limits](docs/how-it-works.md#webmcp-information-130) and [GTM migration](docs/ga4-reporting.md#webmcp-reporting-and-migration-to-130).
 
 ## Five-minute quickstart
 
@@ -68,7 +68,7 @@ An alternative to the GTM detector tag. Set `window.visitorVerdictConfig` before
 <script>window.dataLayer = window.dataLayer || [];</script>
 <!-- Set consent defaults and install the consent consumer before the detector. -->
 <script src="https://cdn.jsdelivr.net/gh/Narrativva-Labs/visitor-verdict@v1.6.0/dist/visitor-verdict.min.js"
-        integrity="sha384-xjVg4ab38uwCH6NmIyMINRTWno6/DDtyWdzJMYEF6TaMeKTBPH6UAek6JWeus9jm"
+        integrity="sha384-tZv08Gy98yE7jjWhDq/4+tj4kuqd50fW4aOpzFE6IJ4LyfTtUiSeEoNB3JBC08td"
         crossorigin="anonymous"></script>
 ```
 

@@ -110,20 +110,26 @@ Activity listeners use window capture, falling back to document capture if windo
 
 ### WebMCP information (1.3.0)
 
-WebMCP is recorded independently of classification. At active document start the detector samples `document.modelContext` and legacy `navigator.modelContext` once, tolerating blocked getters. A truthy API value yields `capable`; capability alone never means an agent. It does not enumerate or register tools, call their APIs, or read tool names, arguments, results or page content.
+WebMCP is recorded independently of classification. At active document start the detector samples `window.toolManager`, `document.modelContext` and legacy `navigator.modelContext` once, tolerating blocked getters independently. A truthy API value yields `capable`; capability alone never means an agent. It does not enumerate or register tools, call their APIs, or read tool names, arguments, results or page content.
 
 Event instances with strictly trusted (`isTrusted === true`) `toolactivated` and
 `toolcancel` flags yield `used`, an observed lifecycle event. When the API is present at startup, capture listeners watch
-window, document, start-time document.modelContext and navigator.modelContext native
+window, document, start-time window.toolManager, document.modelContext and navigator.modelContext native
 EventTargets. Repeated delivery of the same event is counted once. Missing/false
 trust is ignored; prototype registration bypasses context instance methods.
-Cancellation does not establish completion, operator identity or intent.
+Neither event establishes completion, operator identity or intent. The ToolManager draft
+also supports execution by other documents, so trusted lifecycle events alone do not
+prove browser-agent activity.
 
 `traffic_webmcp` is `none` | `capable` | `used`; `traffic_webmcp_count` is a per-document lifecycle-event count, saturating at 255. Activations and cancellations each count, so this is not a unique or successful invocation count. Public snapshots expose the same information as `webmcp` and `webmcpCount`. These fields are always present in 1.3.0, including `none` and zero; older detectors omit them.
 
-Observation starts before the initial publication, continues after final, and stops at `pagehide`. Without a usable pagehide listener observation is skipped. Each accepted event replaces the frozen snapshot while preserving class, score, phase and operator. WebMCP never adds a debug signal, scoring family, declaration, carry, or extra `traffic_class` publication. Existing initial/agent/final publications include the information known at that time; an invocation after the last publication updates the global only and will not reach GA4 through the supplied tag. Earlier snapshots and events keep their historical values. There is no cross-document storage or BFCache restart.
+Observation starts before the initial publication, continues after final, and stops at `pagehide`. Without a usable pagehide listener observation is skipped. Each accepted event replaces the frozen snapshot while preserving class, score, phase and operator. WebMCP never adds a debug signal, scoring family, declaration, carry, or extra `traffic_class` publication. Existing initial/agent/final publications include the information known at that time; an invocation after the last publication updates the global only and will not reach GA4 through the supplied tag. Earlier snapshots and events keep their historical values. There is no cross-document storage; persisted BFCache restores resume observation on the sampled targets.
 
 Evidence is experimental: WebMCP targets/events are evolving and synthetic tests do not validate browser release coverage. Page-authored events cannot normally set `isTrusted`, but same-realm API replacement remains possible. Sources: [Chrome guide](https://developer.chrome.com/docs/ai/webmcp), [W3C community proposal](https://github.com/webmachinelearning/webmcp), Clarity [presence PR #1150](https://github.com/microsoft/clarity/pull/1150) and [usage PR #1166](https://github.com/microsoft/clarity/pull/1166).
+
+The [ToolManager draft change](https://github.com/webmachinelearning/webmcp/commit/fe892a911b288eec5dd3248d584de62117f08522)
+moves `toolactivated` and `toolcancel` to `window.toolManager`. Compatibility is based
+on that source and synthetic contracts; browser release coverage remains unknown.
 
 ### Configuration and output
 
@@ -228,7 +234,7 @@ classification signal. EventTarget prototype registration rejects ordinary
 polyfill callback spoofing; handlers require an Event with strict isTrusted and
 catch hostile getters. Earlier same-realm scripts can replace platform globals,
 so this cannot establish cryptographic or tamper-proof provenance. Capture listeners
-observe window, document and both modelContext locations; repeated delivery of the
+observe window, document, window.toolManager and both modelContext locations; repeated delivery of the
 same event is deduplicated. At 255 observations listeners disconnect.
 
 **GA4 undercounts WebMCP usage after the final event (normally 8 seconds).** Later
