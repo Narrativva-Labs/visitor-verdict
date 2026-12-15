@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.7.0 — 2026-12-16
+
+- Add observed MS Muse profile: request only architecture/bitness after Linux desktop Chromium-only + SwiftShader pre-filter, with timeout and final-phase safety. Report probabilistic `meta` / `fingerprint` through existing fields and GTM detail format, directly suspicious with no independent carry or blocking. Preserve AW's existing ≤2 px screen overflow tolerance with regression coverage. Document Linux ARM software-rendering false positives and conditional high-entropy privacy boundary.
 
 - Observe experimental WebMCP `window.toolManager` capability and trusted lifecycle events alongside earlier targets; preserve informational-only reporting and record draft evidence without claiming browser release coverage.
 

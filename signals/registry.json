@@ -1,7 +1,7 @@
 {
   "$schema": "./registry.schema.json",
-  "registryVersion": "1.6.1",
-  "detectorVersion": "1.6.0",
+  "registryVersion": "1.7.0",
+  "detectorVersion": "1.7.0",
   "description": "Versioned evidence catalogue, not runtime configuration. validated is scoped to the listed verification, not population accuracy. Code status governs emission; token/element status describes product evidence. Retired legacy UA literals can remain compatible with an active output code when retirementReason explicitly records this. Unknown version ranges must stay explicit. Consent replay is publication metadata only: one late analytics_storage grant update can replay the latest result as final with traffic_replay=consent; no scoring signal or persisted consent state.",
   "signals": [
     {
@@ -1782,7 +1782,7 @@
       "code": "AW",
       "family": "environment",
       "scoringFamily": "automationEnvironment",
-      "check": "Experimental automation-controlled window / emulated desktop viewport, not an operator identifier. Visible focused desktop Linux Chrome-compatible UA and Chromium brands; exclude mobile/tablet/embedded, Electron/kiosk tokens, fullscreen, standalone/window-controls-overlay/minimal-ui/picture-in-picture and Document PiP. Either Linux UA-CH platform plus outer/inner dimensions within 2 px, window fits screen within 2 px and is smaller by >2 px on at least one axis, plus unavailable WebGL, startup notification permission denied or nonempty brands without Google Chrome; or already exposed UA-CH architecture arm plus SwiftShader from the existing opt-in WebGL probe (conflicting UA-CH platform excluded). Screen-sized barless windows excluded. No high-entropy request. Weight 3 once. Window variant with missing WebGL AND at least one of startup Notification denied or missing Google Chrome brand is directly suspicious, independent of interaction, score threshold and family gate; all other matches (including denied plus missing Google Chrome brand without missing WebGL) and the Muse-only variant retain ordinary scoring. Strong AW weight and family are excluded from CS provenance checks; only independent ordinary evidence may seed CS. Never declaration/operator.",
+      "check": "Experimental automation-controlled window / emulated desktop viewport, not an operator identifier. Visible focused desktop Linux Chrome-compatible UA and Chromium brands; exclude mobile/tablet/embedded, Electron/kiosk tokens, fullscreen, standalone/window-controls-overlay/minimal-ui/picture-in-picture and Document PiP. Either Linux UA-CH platform plus outer/inner dimensions within 2 px, window fits screen within 2 px and is smaller by >2 px on at least one axis, plus unavailable WebGL, startup notification permission denied or nonempty brands without Google Chrome; or already exposed UA-CH architecture arm plus SwiftShader from the existing opt-in WebGL probe (conflicting UA-CH platform excluded). Screen-sized barless windows excluded. AW makes no high-entropy request; MS may request architecture/bitness only after its own pre-filter matches. Weight 3 once. Window variant with missing WebGL AND at least one of startup Notification denied or missing Google Chrome brand is directly suspicious, independent of interaction, score threshold and family gate; all other matches (including denied plus missing Google Chrome brand without missing WebGL) and the already-exposed ARM/SwiftShader variant retain ordinary scoring. Strong AW weight and family are excluded from CS provenance checks; only independent ordinary evidence may seed CS. Never declaration/operator.",
       "weight": 3,
       "hardness": "direct-suspicious",
       "status": "experimental",
@@ -1800,10 +1800,10 @@
           "source": "https://github.com/Narrativva-Labs/visitor-verdict/blob/main/research/automation-window-profile.md"
         },
         {
-          "product": "Meta Muse (Arcjet analysis; no owner-run verification)",
+          "product": "Meta Muse (Arcjet analysis of the already-exposed AW variant)",
           "versions": "Arcjet page updated 2026-11-16; Chrome 154 reported, no version-dependent rule",
-          "result": "Source reports Linux UA with ARM client hint and SwiftShader. Variant needs architecture already exposed; standard low-entropy UA-CH alone does not provide it and the detector never requests high entropy.",
-          "kind": "source-observation",
+          "result": "Source reports Linux UA with ARM client hint and SwiftShader. AW needs architecture already exposed and makes no high-entropy request. MS may request architecture/bitness only after its own pre-filter matches. Lab M6–M8 observations from 2026-12-08 belong to the separate MS entry, not validation of the AW variant.",
+          "kind": "documentation",
           "source": "https://arcjet.com/learn/how-to-detect-metas-muse-ai-agent"
         },
         {
@@ -1816,6 +1816,42 @@
       ],
       "falsePositives": [
         "Unlabelled Linux kiosks in smaller windows, non-Electron Chromium app shells and Linux ARM devices with SwiftShader may match. Display modes and UA tokens cover only observable app/kiosk modes. Evidence correlated with WG; no population false-positive measurement. AW is weak environment evidence, never ChatGPT/Meta identity."
+      ]
+    },
+    {
+      "id": "MS",
+      "kind": "code",
+      "code": "MS",
+      "family": "environment",
+      "scoringFamily": "automationEnvironment",
+      "check": "Final only: Linux desktop UA containing X11; Linux x86_64, UA-CH platform Linux and mobile false, Chromium brand without Google Chrome, SwiftShader from opt-in WG, then architecture arm from one getHighEntropyValues(['architecture','bitness']) request (1500 ms maximum). Directly suspicious; automationEnvironment family cap; no CS provenance by itself. Reports operator meta and evidence fingerprint, never declaration or verified identity. Bitness is requested but not required; 6 cores, 8–16 GB and 1920x1080 are supporting observations only.",
+      "weight": 6,
+      "hardness": "direct-suspicious",
+      "status": "observed",
+      "lastChecked": "2026-12-15",
+      "sources": [
+        "https://github.com/Narrativva-Labs/visitor-verdict/blob/main/test/fixtures/muse-m7.json",
+        "https://arcjet.com/learn/how-to-detect-metas-muse-ai-agent",
+        "https://fingerprint.com/blog/how-to-detect-meta-muse-ai-agent/"
+      ],
+      "verification": [
+        {
+          "product": "Meta Muse",
+          "versions": "Chromium 158; lab M6–M8, 2026-12-08 (architecture confirmed in M7)",
+          "result": "Observed Linux Chromium-only desktop with SwiftShader; M7 architecture arm, bitness 64, 6 cores, 16 GB, 1920x1080 and outerHeight 1081. Limited observed profile; no population validation. Sanitized M7 environment fixture in test/fixtures/muse-m7.json.",
+          "kind": "field-observation",
+          "source": "https://github.com/Narrativva-Labs/visitor-verdict/blob/main/test/fixtures/muse-m7.json"
+        },
+        {
+          "product": "Arcjet / Fingerprint",
+          "versions": "Arcjet updated 2026-11-16; Fingerprint published 2026-10-06",
+          "result": "Arcjet documents ARM Linux plus SwiftShader fingerprint fallback. Fingerprint distinguishes inferred Muse from verified identity; its proprietary algorithm is not reproduced.",
+          "kind": "documentation",
+          "source": "https://fingerprint.com/blog/how-to-detect-meta-muse-ai-agent/"
+        }
+      ],
+      "falsePositives": [
+        "Genuine Linux ARM Chromium without GPU acceleration, including Raspberry Pi and Asahi systems, may share this profile. Chrome UA reduction reports Linux x86_64 on ARM too; architecture alone is not spoof proof. Other automated software-rendered Linux ARM browsers may match. Operator is probabilistic; labelling only, nothing blocked."
       ]
     },
     {

@@ -23,8 +23,9 @@ const detector = new vm.Script(source, {filename:'src/visitor-verdict.js'});
 const life = new vm.Script(lifecycle, {filename:'fuzz-lifecycle.js'});
 const snap = new vm.Script(snapshot);
 const classes = ['human', 'suspicious', 'automated', 'declared_agent'];
-const agents = ['openai', 'anthropic'];
-const claims = ['dom_host', 'dom_marker', 'ua_token'];
+const agents = ['openai', 'anthropic', 'meta'];
+const claims = ['dom_host', 'dom_marker', 'ua_token', 'fingerprint'];
+const fingerprint = value => value.traffic_agent === 'meta' && value.traffic_agent_claim === 'fingerprint' && ['suspicious','automated'].includes(value.traffic_class);
 const checks = ['consent-replay','automation-window-profile','form-burst','webmcp-class-invariance','no-throw/budget','payload-privacy','class/score','phase-uniqueness','storage-bounds','named-property-pollution','snapshot-immutability','suspicious-carry'];
 const base = () => ({storage:'{}', config:{}, race:'timer-first', double:true});
 function configExpression(spec) {
@@ -69,6 +70,15 @@ function evaluate(spec, script = detector) {
     if (spec.expectedFinalClass && events.find(e => e.traffic_phase === 'final')?.traffic_class !== spec.expectedFinalClass)
       fail('automation-window-profile', 'AW fixture bypassed or failed corroboration gate');
   }
+  if (spec.museCase) {
+    const queried = !['chrome','gpu','mac'].includes(spec.museCase);
+    if (result.entropyCalls !== (queried ? 1 : 0)) fail('payload-privacy','MS pre-filter entropy boundary');
+    const matched = spec.museCase === 'match';
+    const final = events.find(e => e.traffic_phase === 'final');
+    if (fingerprint(final) !== matched) fail('class/score','MS fingerprint mismatch');
+    if (events[0].traffic_agent) fail('phase-uniqueness','MS leaked into initial');
+    if (matched && JSON.parse(result.storage.visitor_verdict).lastClass !== 'suspicious') fail('suspicious-carry','MS alone seeded carry');
+  }
   if (spec.awNoCarry) {
     const saved = JSON.parse(result.storage.visitor_verdict).lastClass;
     if (saved !== 'suspicious') fail('automation-window-profile', 'direct AW seeded CS carry');
@@ -97,19 +107,19 @@ function evaluate(spec, script = detector) {
     }
     if (!classes.includes(event.traffic_class) || typeof event.traffic_score !== 'number' || !Number.isFinite(event.traffic_score)) fail('class/score', `invalid event: ${JSON.stringify(event).slice(0,250)}`);
     if (spec.expectedClass && event.traffic_class !== spec.expectedClass) fail('class/score', `expected ${spec.expectedClass}, got ${event.traffic_class}`);
-    if (event.traffic_version !== '1.6.0') fail('class/score', 'missing/invalid traffic_version');
+    if (event.traffic_version !== '1.7.0') fail('class/score', 'missing/invalid traffic_version');
     if (!['initial','agent','final'].includes(event.traffic_phase)) fail('phase-uniqueness', `invalid phase ${event.traffic_phase}`);
-    if (Object.hasOwn(event,'traffic_agent_claim') && (!claims.includes(event.traffic_agent_claim) || (event.traffic_agent_claim === 'dom_host' && event.traffic_agent !== 'anthropic') || event.traffic_class !== 'declared_agent')) fail('payload-privacy','invalid host claim');
+    if (Object.hasOwn(event,'traffic_agent_claim') && (!claims.includes(event.traffic_agent_claim) || (event.traffic_agent_claim === 'dom_host' && event.traffic_agent !== 'anthropic') || event.traffic_class !== 'declared_agent' && !fingerprint(event))) fail('payload-privacy','invalid host claim');
     if (Object.hasOwn(event,'traffic_agent') && !agents.includes(event.traffic_agent)) fail('payload-privacy', `invalid traffic_agent ${event.traffic_agent}`);
     if (event.traffic_phase === 'agent' && (event.traffic_class !== 'declared_agent' || !agents.includes(event.traffic_agent))) fail('class/score', `agent phase must escalate to declared_agent with an operator: ${JSON.stringify(event).slice(0,250)}`);
-    if (Object.hasOwn(event,'traffic_agent') && event.traffic_class !== 'declared_agent') fail('class/score', `traffic_agent with ${event.traffic_class}`);
+    if (Object.hasOwn(event,'traffic_agent') && event.traffic_class !== 'declared_agent' && !fingerprint(event)) fail('class/score', `traffic_agent with ${event.traffic_class}`);
     if (spec.marker === 'start' && !['declared_agent','automated'].includes(event.traffic_class)) fail('class/score', `marker at start not declared: ${event.traffic_phase} ${event.traffic_class}`);
   }
-  if (state && Object.hasOwn(state,'claim') && (!claims.includes(state.claim) || (state.claim === 'dom_host' && state.agent !== 'anthropic') || state.class !== 'declared_agent')) fail('payload-privacy','invalid snapshot claim');
+  if (state && Object.hasOwn(state,'claim') && (!claims.includes(state.claim) || (state.claim === 'dom_host' && state.agent !== 'anthropic') || state.class !== 'declared_agent' && !fingerprint({traffic_agent:state.agent,traffic_agent_claim:state.claim,traffic_class:state.class}))) fail('payload-privacy','invalid snapshot claim');
   if (state && Object.hasOwn(state,'signals')) fail('payload-privacy','__visitorVerdict exposes debug signals');
   if (!result.beforeFrozen || !result.finalFrozen || !result.readOnly || !result.initialIntact) fail('snapshot-immutability', 'snapshots or public descriptor are writable/changed');
-  if (state && (state.version !== '1.6.0' || !['class,phase,score,version,webmcp,webmcpCount','claim,class,phase,score,version,webmcp,webmcpCount','agent,class,phase,score,version,webmcp,webmcpCount','agent,claim,class,phase,score,version,webmcp,webmcpCount'].includes(Object.keys(state).sort().join(',')) ||
-      (Object.hasOwn(state,'agent') && (!agents.includes(state.agent) || state.class !== 'declared_agent')))) fail('payload-privacy', 'invalid public snapshot fields/version');
+  if (state && (state.version !== '1.7.0' || !['class,phase,score,version,webmcp,webmcpCount','claim,class,phase,score,version,webmcp,webmcpCount','agent,class,phase,score,version,webmcp,webmcpCount','agent,claim,class,phase,score,version,webmcp,webmcpCount'].includes(Object.keys(state).sort().join(',')) ||
+      (Object.hasOwn(state,'agent') && (!agents.includes(state.agent) || state.class !== 'declared_agent' && !fingerprint({traffic_agent:state.agent,traffic_agent_claim:state.claim,traffic_class:state.class}))))) fail('payload-privacy', 'invalid public snapshot fields/version');
   if (result.previous !== undefined && !classes.includes(result.previous)) fail('class/score', 'invalid previous class');
   if (!state || !classes.includes(state.class) || typeof state.score !== 'number' || !Number.isFinite(state.score)) fail('class/score','missing/invalid __visitorVerdict class or score');
   const initials = events.filter(e => e.traffic_phase === 'initial').length;
@@ -274,6 +284,10 @@ function corpus() {
         awNoCarry:matched && strong,label:'active AW corroborator count ' + awProfile + ' mask ' + awMask});
     }
   }
+  for (const museCase of ['match','x86','chrome','gpu','mac']) {
+    list.push({...base(),museCase,softwareGL:museCase !== 'gpu',interaction:true,
+      config:{debug:'true',webgl:'true'},label:'MS entropy boundary ' + museCase});
+  }
   for (const disabled of [false,true]) list.push({...base(),lateTool:true,consentCase:'late',expectedReplay:disabled ? 0 : 1,config:{debug:'true',replayOnConsent:String(!disabled)},label:'late TG escalation then consent replay'});
   for (const consentCase of ['late','early-grant','regional','regional-reverse']) {
     for (const disabled of [false,true]) for (const dataLayerName of ['dataLayer','customLayer']) {
@@ -348,7 +362,7 @@ if (args.includes('--self-test')) {
     ['payload-privacy','window.dataLayer.push({event:"traffic_class",traffic_class:"human",traffic_phase:"initial",traffic_score:0,raw:"oops"});'],
     ['class/score','window.dataLayer.push({event:"traffic_class",traffic_class:"alien",traffic_phase:"initial",traffic_score:Infinity});'],
     ['phase-uniqueness','window.dataLayer.push({event:"traffic_class",traffic_class:"human",traffic_phase:"initial",traffic_score:0});'],
-    ['snapshot-immutability','window.__visitorVerdict = {class:"human",score:0,phase:"initial",version:"1.6.0"};'],
+    ['snapshot-immutability','window.__visitorVerdict = {class:"human",score:0,phase:"initial",version:"1.7.0"};'],
     ['storage-bounds','window.sessionStorage.setItem("forbidden","{}");'],
     ['named-property-pollution','window.dataLayer.push({event:"traffic_class",traffic_class:window.__playwright__binding__ ? "automated" : "human",traffic_phase:"initial",traffic_score:100});']
   ];

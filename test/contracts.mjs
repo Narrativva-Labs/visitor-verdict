@@ -412,7 +412,7 @@ export async function runContracts(detectorSource) {
     // The deliberate DevTools scenario uses the original descriptor unchanged.
     assert.equal(device.userAgent, 'device UA');
   });
-  await test('GTM publication mappings, initial hard wiring, and optional readiness set match container 1.6.0', async () => {
+  await test('GTM publication mappings, initial hard wiring, and optional readiness set match container 1.7.0', async () => {
     const {containerVersion: c} = JSON.parse(await readFile(new URL('../gtm/container-import.json', import.meta.url), 'utf8'));
     for (const object of [c.container, ...c.tag, ...c.trigger, ...c.variable, ...c.folder, ...c.customTemplate]) assert.ok(object.name.startsWith('VV - '), object.name);
     assert.equal(c.tag.length, 2, 'Import creates detector and event tags only');
@@ -546,6 +546,7 @@ export async function runContracts(detectorSource) {
       return value;
     };
     assert.equal(evaluate([]), '-|-|-|-');
+    assert.equal(evaluate(['meta', 'fingerprint', 'final']), 'meta|fingerprint|final|-');
     assert.equal(evaluate(['anthropic', 'dom_host', 'final', undefined]), 'anthropic|dom_host|final|-');
     assert.equal(evaluate([undefined, undefined, 'initial', undefined]), '-|-|initial|-');
     assert.equal(evaluate([undefined, undefined, 'final', 'consent']), '-|-|final|consent');
@@ -631,7 +632,7 @@ export async function runContracts(detectorSource) {
   await test('v1 snapshots are frozen, replaced per publication, and immune to public/data-layer poisoning', () => {
     const f = fixture();
     const initial = f.window.__visitorVerdict;
-    assert.ok(Object.isFrozen(initial)); assert.equal(initial.version, '1.6.0');
+    assert.ok(Object.isFrozen(initial)); assert.equal(initial.version, '1.7.0');
     assert.deepEqual(Object.keys(initial).sort(), ['class', 'phase', 'score', 'version', 'webmcp', 'webmcpCount']);
     const descriptor = Object.getOwnPropertyDescriptor(f.window, '__visitorVerdict');
     assert.equal(descriptor.configurable, false); assert.equal(descriptor.set, undefined);
@@ -648,7 +649,7 @@ export async function runContracts(detectorSource) {
     assert.equal(initial.phase, 'initial'); assert.equal(final.phase, 'final');
     assert.equal(final.class, 'human'); assert.equal(final.score, 3);
     assert.ok(!f.signals.includes('WD'));
-    assert.equal(f.window.dataLayer[1].traffic_version, '1.6.0');
+    assert.equal(f.window.dataLayer[1].traffic_version, '1.7.0');
     vm.runInContext(source, f.context); f.emit('pagehide'); f.advance(8000);
     assert.equal(f.window.dataLayer.length, 2);
   });
@@ -656,7 +657,7 @@ export async function runContracts(detectorSource) {
     for (const value of [{__tcDetector: true, __vvDetector: true, class: 'alien', score: Infinity, phase: 'final'}, {class: 'automated', score: 100}]) {
       const f = fixture({modify: ({window}) => {window.__visitorVerdict = value;}});
       assert.equal(f.window.__visitorVerdict.class, 'human');
-      assert.equal(f.window.dataLayer[0].traffic_version, '1.6.0');
+      assert.equal(f.window.dataLayer[0].traffic_version, '1.7.0');
       vm.runInContext(source, f.context); f.advance(8000); assert.equal(f.window.dataLayer.length, 2);
     }
     for (const descriptor of [{value: {class: 'alien', score: Infinity}}, {get() {return true;}}]) {
@@ -719,17 +720,17 @@ export async function runContracts(detectorSource) {
     const {summarize, paths} = await import('./adversarial/report.mjs');
     const events = paths.flatMap(path => ['initial', 'final'].map(phase => ({path, event: {
       event: 'traffic_class', traffic_class: 'human', traffic_phase: phase, traffic_score: 0,
-      traffic_version: '1.6.0', traffic_signals: []
+      traffic_version: '1.7.0', traffic_signals: []
     }})));
     const report = summarize({events});
     assert.equal(report.status, 'COMPLETE');
-    assert.ok(report.pages.every(p => p.initial.traffic_version === '1.6.0' && p.final.traffic_version === '1.6.0'));
+    assert.ok(report.pages.every(p => p.initial.traffic_version === '1.7.0' && p.final.traffic_version === '1.7.0'));
     delete events[0].event.traffic_version;
     assert.equal(summarize({events}).status, 'ERROR');
   });
   await test('B8 review: adversarial summaries separate one legitimate final replay and reject duplicates', async () => {
     const {summarize, paths} = await import('./adversarial/report.mjs');
-    const event = phase => ({event:'traffic_class',traffic_phase:phase,traffic_class:'human',traffic_score:0,traffic_version:'1.6.0',traffic_signals:[]});
+    const event = phase => ({event:'traffic_class',traffic_phase:phase,traffic_class:'human',traffic_score:0,traffic_version:'1.7.0',traffic_signals:[]});
     const events = paths.flatMap(path => ['initial','final'].map(phase => ({path,event:event(phase)})));
     const replay = {path:paths[0],event:{...event('final'),traffic_replay:'consent'}};
     assert.equal(summarize({events:[...events,replay]}).status,'COMPLETE');
@@ -751,7 +752,7 @@ export async function runContracts(detectorSource) {
     }});
     f.emit('pagehide'); vm.runInContext(source, f.context); f.advance(8000);
     assert.deepEqual(events.map(e => e.traffic_phase), ['initial', 'final']);
-    assert.ok(events.every(e => e.traffic_class === 'human' && Number.isFinite(e.traffic_score) && e.traffic_version === '1.6.0'));
+    assert.ok(events.every(e => e.traffic_class === 'human' && Number.isFinite(e.traffic_score) && e.traffic_version === '1.7.0'));
     assert.equal(f.window.__visitorVerdict.phase, 'final');
   });
   await test('Initial synchronous; final once after 8000 visible ms; idle alone stays human', () => {
@@ -970,6 +971,114 @@ export async function runContracts(detectorSource) {
       getParameter: () => renderer
     }});
   }
+  const muse = JSON.parse(await readFile(new URL('./fixtures/muse-m7.json', import.meta.url), 'utf8'));
+  function museProfile(objects, query, change = () => {}) {
+    automationProfile(objects, muse.environment.webgl.renderer);
+    const {window, navigator, document} = objects, e = muse.environment;
+    navigator.userAgent = e.userAgent;
+    navigator.userAgentData = {...e.userAgentData, brands: e.userAgentData.brands.map(b => ({...b})), getHighEntropyValues: query};
+    navigator.hardwareConcurrency = e.hardwareConcurrency;
+    navigator.deviceMemory = e.deviceMemory;
+    window.screen = {...e.screen}; Object.assign(window, e.window);
+    window.Notification.permission = e.notificationPermission;
+    document.hasFocus = () => false;
+    change(objects);
+  }
+  await test('MS: observed M7 yields final meta/fingerprint, initial stays synchronous; no hint carry', async () => {
+    let calls = 0, contexts = 0;
+    const f = fixture({modify: o => {
+      museProfile(o, keys => {calls++; assert.deepEqual([...keys], ['architecture', 'bitness']); return Promise.resolve(muse.highEntropy);});
+      const create = o.document.createElement;
+      o.document.createElement = name => {contexts++; return create(name);};
+    }});
+    assert.equal(f.window.__visitorVerdict.agent, undefined);
+    await Promise.resolve();
+    assert.equal(f.window.__visitorVerdict.agent, undefined);
+    f.emit('click', {isTrusted: true}); f.advance(8000);
+    const final = publications(f).at(-1);
+    assert.equal(calls, 1); assert.equal(contexts, 1);
+    assert.equal(final.traffic_class, 'suspicious'); assert.equal(final.traffic_score, 7);
+    assert.equal(final.traffic_agent, 'meta'); assert.equal(final.traffic_agent_claim, 'fingerprint');
+    assert.equal(f.window.__visitorVerdict.agent, 'meta'); assert.equal(f.window.__visitorVerdict.claim, 'fingerprint');
+    assert.ok(f.signals.includes('MS'));
+    assert.equal(JSON.parse(f.store.get('visitor_verdict')).lastClass, 'suspicious');
+    const next = fixture({store: f.store}); assert.equal(next.window.__visitorVerdict.agent, undefined);
+    f.window.dataLayer.push(consent('granted'));
+    assert.equal(publications(f).at(-1).traffic_agent_claim, 'fingerprint');
+  });
+  await test('MS: ordinary and unsupported visitors never request high entropy', () => {
+    const gpu = o => {o.document.createElement = () => ({getContext: () => ({
+      getExtension: () => ({UNMASKED_RENDERER_WEBGL: 1}), getParameter: () => 'ANGLE Intel GPU'
+    })});};
+    const changes = [
+      o => {gpu(o); o.navigator.userAgentData.brands.push({brand:'Google Chrome'});},
+      gpu, o => {gpu(o); o.navigator.userAgentData.architecture = 'arm';},
+      o => {o.navigator.userAgentData.platform = 'Chrome OS'; o.navigator.userAgent = 'Chrome/158 CrOS';},
+      o => {o.navigator.userAgentData.mobile = true; o.navigator.userAgent = 'Chrome/158 Android';},
+      o => {o.navigator.userAgentData.platform = 'macOS'; o.navigator.userAgent = 'Chrome/158 Macintosh';},
+      o => {o.navigator.userAgentData.brands.push({brand:'Google Chrome'});},
+      o => {o.navigator.userAgentData.brands = [{brand:'Other'}];},
+      o => {o.navigator.userAgentData.mobile = undefined;},
+      o => {delete o.navigator.userAgentData;},
+      o => {o.window.visitorVerdictConfig.webgl = false;}
+    ];
+    for (const change of changes) {
+      let calls = 0;
+      const f = fixture({modify: o => museProfile(o, () => {calls++; throw Error('unexpected');}, change)});
+      f.advance(8000); assert.equal(calls, 0); assert.ok(!f.signals.includes('MS'));
+      assert.equal(f.window.__visitorVerdict.agent, undefined);
+    }
+  });
+  await test('MS: failures, wrong architecture, timeout and early final ignore the result', async () => {
+    for (const mode of ['throw', 'reject', 'x86', 'empty', 'timeout', 'early']) {
+      let resolve, calls = 0;
+      const f = fixture({modify: o => museProfile(o, () => {
+        calls++;
+        if (mode === 'throw') throw Error('denied');
+        if (mode === 'reject') return Promise.reject(Error('denied'));
+        if (mode === 'x86') return Promise.resolve({architecture:'x86',bitness:'64'});
+        if (mode === 'empty') return Promise.resolve(null);
+        return new Promise(r => {resolve = r;});
+      })});
+      if (mode === 'timeout') f.advance(1500);
+      if (mode === 'early') f.emit('pagehide');
+      resolve?.(muse.highEntropy); await Promise.resolve(); f.advance(8000);
+      assert.equal(calls, 1); assert.ok(!f.signals.includes('MS'), mode);
+      assert.equal(f.window.__visitorVerdict.agent, undefined);
+    }
+  });
+  await test('MS: supporting hardware is optional; hard automation preserves fingerprint evidence', async () => {
+    for (const hard of [false, true]) {
+      const f = fixture({modify: o => museProfile(o, () => Promise.resolve({architecture:'arm'}), o => {
+        o.navigator.hardwareConcurrency = 4; o.navigator.deviceMemory = undefined;
+        o.window.screen = {width:1366,height:768}; o.navigator.webdriver = hard;
+      })});
+      await Promise.resolve(); f.advance(8000);
+      assert.equal(f.window.__visitorVerdict.class, hard ? 'automated' : 'suspicious');
+      assert.equal(f.window.__visitorVerdict.claim, 'fingerprint');
+    }
+  });
+  await test('MS: current declaration retains declaration evidence and operator', async () => {
+    const dom = markerDOM([['codex-agent-overlay-root']]);
+    const f = fixture({modify: o => {
+      museProfile(o, () => Promise.resolve(muse.highEntropy)); dom.modify(o);
+    }});
+    await Promise.resolve(); f.advance(8000);
+    assert.ok(f.signals.includes('MS'));
+    assert.equal(f.window.__visitorVerdict.class, 'declared_agent');
+    assert.equal(f.window.__visitorVerdict.agent, 'openai');
+    assert.equal(f.window.__visitorVerdict.claim, 'dom_marker');
+  });
+  await test('AW: at most two pixel screen overflow still fits on either axis', () => {
+    for (const axis of ['width', 'height']) for (const delta of [0,1,2,3]) {
+      const f = fixture({modify: o => {
+        automationProfile(o); o.window.screen = {width:1364,height:935};
+        o.window.outerHeight = o.window.innerHeight = axis === 'height' ? 935 + delta : 900;
+        o.window.outerWidth = o.window.innerWidth = axis === 'width' ? 1364 + delta : 1300;
+      }});
+      assert.equal(f.signals.includes('AW'), delta <= 2, axis + ' overflow ' + delta);
+    }
+  });
   await test('B8b AW: multi-corroborator profile is directly suspicious; single stays gated, never identity', () => {
     for (const version of ['156', '180']) {
       const f = fixture({modify: objects => {
@@ -1112,7 +1221,7 @@ export async function runContracts(detectorSource) {
       assert.ok(f.signals.includes('AW'), 'Tolerance ' + delta);
     }
   });
-  await test('B8b AW: Muse-shaped Linux ARM plus SwiftShader shares weight; no high-entropy calls or renderer persistence', () => {
+  await test('B8b AW: already-exposed ARM shares weight; conditional entropy request and no renderer persistence', () => {
     for (const renderer of ['ANGLE (Google, Vulkan SwiftShader Device (Subzero))', 'llvmpipe', 'GPU', null]) {
       for (const architecture of ['arm', 'x86', undefined]) {
         let queries = 0;
@@ -1125,7 +1234,7 @@ export async function runContracts(detectorSource) {
         assert.equal(f.signals.includes('AW'), !!expected);
         f.advance(8000);
         assert.equal(f.window.__visitorVerdict.class, expected ? 'suspicious' : 'human');
-        assert.equal(queries, 0);
+        assert.equal(queries, renderer?.includes('SwiftShader') ? 1 : 0);
         assert.ok(!JSON.stringify([...f.store]).includes('SwiftShader'));
       }
     }
@@ -2494,11 +2603,11 @@ export async function runContracts(detectorSource) {
       assert.deepEqual(phases(f), ['initial', 'agent']);
       const event = f.window.dataLayer[1];
       assert.deepEqual({...event, traffic_signals: undefined}, {event: 'traffic_class', traffic_class: 'declared_agent', traffic_phase: 'agent',
-        traffic_score: 100, traffic_version: '1.6.0', traffic_webmcp: 'none', traffic_webmcp_count: 0, traffic_agent: operator, traffic_agent_claim: 'dom_marker', traffic_signals: undefined});
+        traffic_score: 100, traffic_version: '1.7.0', traffic_webmcp: 'none', traffic_webmcp_count: 0, traffic_agent: operator, traffic_agent_claim: 'dom_marker', traffic_signals: undefined});
       assert.ok(event.traffic_signals.includes('DM'));
       const snapshot = f.window.__visitorVerdict;
       assert.notEqual(snapshot, initial); assert.ok(Object.isFrozen(snapshot));
-      assert.deepEqual({...snapshot}, {class: 'declared_agent', score: 100, phase: 'agent', version: '1.6.0', webmcp: 'none', webmcpCount: 0, agent: operator, claim: 'dom_marker'});
+      assert.deepEqual({...snapshot}, {class: 'declared_agent', score: 100, phase: 'agent', version: '1.7.0', webmcp: 'none', webmcpCount: 0, agent: operator, claim: 'dom_marker'});
       assert.equal(initial.class, 'human', 'Earlier snapshot keeps its values');
       assert.equal(dom.active, 0, 'Disconnected once found');
       assert.deepEqual(JSON.parse(f.store.get('visitor_verdict')).lastClass, {value: 'declared_agent', direct: true, agent: operator, claim: 'dom_marker'}, 'Persisted immediately');
@@ -2520,7 +2629,7 @@ export async function runContracts(detectorSource) {
     assert.equal(f.timers.size, 1, 'Bounded TG polling continues after final');
     f.advance(30000); dom.insert('codex-agent-overlay-root');
     assert.deepEqual(phases(f), ['initial', 'final', 'agent']);
-    assert.deepEqual({...f.window.__visitorVerdict}, {class: 'declared_agent', score: 100, phase: 'agent', version: '1.6.0', webmcp: 'none', webmcpCount: 0, agent: 'openai', claim: 'dom_marker'});
+    assert.deepEqual({...f.window.__visitorVerdict}, {class: 'declared_agent', score: 100, phase: 'agent', version: '1.7.0', webmcp: 'none', webmcpCount: 0, agent: 'openai', claim: 'dom_marker'});
     assert.deepEqual(JSON.parse(f.store.get('visitor_verdict')).lastClass, {value: 'declared_agent', direct: true, agent: 'openai', claim: 'dom_marker'});
     assert.equal(dom.active, 0);
     f.emit('pagehide'); assert.equal(Object.keys(f.listeners).filter(name => !['visitor-verdict:claim', 'toolactivated', 'toolcancel', 'pagehide'].includes(name)).length, 0);

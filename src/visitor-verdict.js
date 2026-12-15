@@ -4,7 +4,7 @@
   var own = Object.prototype.hasOwnProperty, tag = Object.prototype.toString;
   // Frames must not probe, publish, or touch this tab's storage.
   if (w.top !== w) { return; }
-  var version = '1.6.0', snapshot, claimed = false, activated = false, duplicate = false, claimListener = false;
+  var version = '1.7.0', snapshot, claimed = false, activated = false, duplicate = false, claimListener = false;
   // Keep the per-document inclusion marker in an event listener's closure.
   // Predefined public globals (even non-configurable ones) cannot claim it.
   function claim(event) {
@@ -104,6 +104,7 @@
         } else if (typeof value === 'boolean') { config[key] = value; }
       }
     }
+    var museMatch = false, museReady = false, museClosed = false, museTimer;
     var signals = [], families = {}, score = 0, hard = false, declared = false, strongAW = false;
     // Direct provenance is split: a declaration (AG, DM) never renews carried automation (CA).
     var directHard = false, directDeclared = false, carriedSuspicious = false;
@@ -474,9 +475,33 @@
         var corroborators = (missingGL ? 1 : 0) + (denied ? 1 : 0) + (hasBrands && !chromeBrand ? 1 : 0);
         var windowProfile = hints.platform === 'Linux' && barless && fits && smaller && corroborators > 0;
         strongAW = windowProfile && missingGL && corroborators >= 2;
-        // Architecture is used only when already exposed. Never request high entropy.
+        // AW uses architecture only when already exposed; MS has its own strict pre-filter.
         if (windowProfile || hints.architecture === 'arm' && swiftShader) { add('AW', 3, 'automationEnvironment'); }
       } catch (ignore) {}
+    }
+    // Reuse WG's renderer boolean; never create another graphics context.
+    function startMuse(swiftShader) {
+      try {
+        var hints = n.userAgentData, chromeBrand = false, chromiumBrand = false;
+        if (!swiftShader || !desktop || !hints || hints.platform !== 'Linux' || hints.mobile !== false ||
+            ua.indexOf('X11; Linux x86_64') === -1 || tag.call(brands) !== '[object Array]') { return; }
+        for (var j = 0; j < brands.length; j++) {
+          if (brands[j] && brands[j].brand === 'Google Chrome') { chromeBrand = true; }
+          if (brands[j] && brands[j].brand === 'Chromium') { chromiumBrand = true; }
+        }
+        if (chromeBrand || !chromiumBrand || typeof hints.getHighEntropyValues !== 'function') { return; }
+        museTimer = w.setTimeout(stopMuse, Math.min(1500, config.idleMs));
+        hints.getHighEntropyValues(['architecture', 'bitness']).then(function (values) {
+          if (!done && !museClosed) {
+            try { museReady = !!values && values.architecture === 'arm'; } catch (ignore) {}
+          }
+          stopMuse();
+        }, stopMuse);
+      } catch (ignore) { stopMuse(); }
+    }
+    function stopMuse() {
+      museClosed = true;
+      w.clearTimeout(museTimer);
     }
     function boundedTP(value) {
       return typeof value === 'number' && isFinite(value) && value >= 0 && value <= 255 &&
@@ -564,16 +589,17 @@
         total -= (families.worker || 0) - remainingWorker;
         if (!remainingWorker) { count--; }
       }
-      // Strong AW cannot contribute its weight or environment family to CS proof.
-      if (withoutDirect && strongAW && families.automationEnvironment) {
-        total -= families.automationEnvironment; count--;
+      // Exclude direct environment evidence from CS proof; retain ordinary AW weight.
+      if (withoutDirect && (strongAW || museMatch) && families.automationEnvironment) {
+        total -= families.automationEnvironment;
+        if (museMatch && !strongAW && signals.indexOf('AW') !== -1) { total += 3; } else { count--; }
       }
       for (family in families) {
-        if (withoutDirect && strongAW && family === 'automationEnvironment') { continue; }
+        if (withoutDirect && (strongAW || museMatch && signals.indexOf('AW') === -1) && family === 'automationEnvironment') { continue; }
         if (/^(geometry|language|plugins|graphics|chrome|permissions|automationEnvironment)$/.test(family)) { env++; }
       }
-      // UB and strong AW never prove carry alone; TG or CP+KT use explicit provenance.
-      return !withoutDirect && (workerBrands || strongAW || directAgent()) || total >= config.suspiciousThreshold && count >= 3 &&
+      // UB, strong AW and MS never prove carry alone; TG or CP+KT use explicit provenance.
+      return !withoutDirect && (workerBrands || strongAW || museMatch || directAgent()) || total >= config.suspiciousThreshold && count >= 3 &&
         (families.pointer || signals.indexOf('SY') !== -1 ||
         (env >= 2 && (families.interaction || families.navigation)));
     }
@@ -681,10 +707,13 @@
       var event = {event: 'traffic_class', traffic_class: result, traffic_phase: phase,
         traffic_score: total, traffic_version: version, traffic_agent: undefined, traffic_agent_claim: undefined,
         traffic_webmcp: webmcpState(), traffic_webmcp_count: webmcpCount};
-      // The operator is exposed only together with declared_agent; automated wins without it.
+      // Declaration operators and probabilistic environment hints have separate evidence enums.
       if (agent && result === 'declared_agent') { state.agent = event.traffic_agent = agent;
       }
       if (agentClaim && result === 'declared_agent') { state.claim = event.traffic_agent_claim = agentClaim; }
+      if (museMatch && result !== 'declared_agent') {
+        state.agent = event.traffic_agent = 'meta'; state.claim = event.traffic_agent_claim = 'fingerprint';
+      }
       snapshot = Object.freeze(state);
       // Clear GTM v2 sticky replay metadata on a later agent publication.
       if (consentReplayed || latePublished) { event.traffic_replay = undefined; }
@@ -905,7 +934,7 @@
         gl = canvas = extension = renderer = null;
       }
     }
-    automationEnvironment(missingGL, swiftShader);
+    automationEnvironment(missingGL, swiftShader); startMuse(swiftShader);
     if (desktop && chromium && !w.chrome) { add('CH', 1, 'chrome'); }
     if (!n.hardwareConcurrency) { add('HC', 0); }
     try {
@@ -1020,7 +1049,7 @@
       w.clearTimeout(timer);
     }
     function cleanup() {
-      exposure(); stopWorker();
+      exposure(); stopWorker(); stopMuse();
       if (ended || !canHide) {
         typingField = keyField = rapidField = cdpTarget = null; keyTime = cdpPoint = null;
         typingTimes = []; rapidTimes = []; cdpMoves = []; cdpMove = cdpDown = null;
@@ -1060,6 +1089,7 @@
       if (workerMismatch) { add('WK', 2, 'worker'); }
       if (workerBrands) { add('UB', 6, 'worker'); }
       if (workerHeadless) { add('HL', 100); }
+      if (museReady) { museMatch = true; add('MS', 6, 'automationEnvironment'); }
       // Warp-on-click accessibility tools share TP's pattern. History is only
       // a final-phase pointer weight (2), capped at 3 together with current TP.
       // Any trusted input without TP repays one page of history.

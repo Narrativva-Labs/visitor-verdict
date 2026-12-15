@@ -1,0 +1,82 @@
+{
+  "source": "Sanitized environment from lab M7, 2026-12-08; no input events or identifiers.",
+  "environment": {
+    "t": 121.5,
+    "page": "agent-zaznam.html",
+    "type": "environment",
+    "webdriver": false,
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+    "userAgentData": {
+      "brands": [
+        {
+          "brand": "Not.A/Brand",
+          "version": "24"
+        },
+        {
+          "brand": "Chromium",
+          "version": "158"
+        }
+      ],
+      "mobile": false,
+      "platform": "Linux"
+    },
+    "languages": [
+      "cs-CZ",
+      "cs"
+    ],
+    "hardwareConcurrency": 6,
+    "deviceMemory": 16,
+    "maxTouchPoints": 0,
+    "plugins": 5,
+    "mimeTypes": 2,
+    "screen": {
+      "width": 1920,
+      "height": 1080,
+      "availWidth": 1920,
+      "availHeight": 1040,
+      "colorDepth": 24
+    },
+    "window": {
+      "outerWidth": 1920,
+      "outerHeight": 1081,
+      "innerWidth": 1920,
+      "innerHeight": 1000
+    },
+    "devicePixelRatio": 1,
+    "hasFocus": false,
+    "visibilityState": "visible",
+    "screenPosition": {
+      "screenX": 1920,
+      "screenY": -1,
+      "isExtended": false
+    },
+    "timeZone": "Europe/Prague",
+    "pointer": {
+      "fine": true,
+      "hover": true
+    },
+    "notificationPermission": "default",
+    "webgl": {
+      "vendor": "Google Inc. (Google)",
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)"
+    },
+    "chromeKeys": [
+      "loadTimes",
+      "csi",
+      "app"
+    ],
+    "chromeRuntime": false,
+    "media": {
+      "display-mode: standalone": false,
+      "display-mode: fullscreen": false,
+      "prefers-reduced-motion: reduce": false
+    },
+    "navigation": "navigate",
+    "legacyNavigation": 0,
+    "referrerOrigin": null
+  },
+  "highEntropy": {
+    "architecture": "arm",
+    "bitness": "64"
+  }
+}
