@@ -283,6 +283,21 @@ export function validateConfig(options: VerifierOptions) {
     typeof options.poppy.replayStore?.insertIfAbsent !== 'function'
   )
     throw new TypeError('Invalid Poppy replayStore');
+  const poppyAudience = options.poppy?.audience;
+  if (poppyAudience !== undefined) {
+    const invalid = () =>
+      new TypeError(
+        'Invalid Poppy audience: expected a canonical HTTPS origin with lowercase host, no trailing slash, path, query, fragment or userinfo (omit port 443)',
+      );
+    if (typeof poppyAudience !== 'string' || !poppyAudience.startsWith('https://')) throw invalid();
+    let url: URL;
+    try {
+      url = new URL(poppyAudience);
+    } catch {
+      throw invalid();
+    }
+    if (url.origin !== poppyAudience) throw invalid();
+  }
   if (options.poppy?.enabled && !options.fetcher)
     throw new TypeError('Poppy requires an injected fetcher');
   if (options.flagSpoofedClaims !== undefined && typeof options.flagSpoofedClaims !== 'boolean')
@@ -291,6 +306,7 @@ export function validateConfig(options: VerifierOptions) {
     flagSpoofedClaims: options.flagSpoofedClaims === true,
     poppy: options.poppy?.enabled === true,
     poppyReplayStore: options.poppy?.replayStore,
+    poppyAudience,
     maxLifetimeSeconds,
     staleMaxSeconds,
     registry,

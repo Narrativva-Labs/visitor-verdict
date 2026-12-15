@@ -292,6 +292,38 @@ export const additionalOperators: Operator[] = [
     ipLists: [],
   },
   {
+    operator: 'meta',
+    signatureAgent: 'https://www.meta.com',
+    directoryUrl: 'https://www.meta.com/.well-known/http-message-signatures-directory',
+    verifiedByCapture: false,
+    checked: '2026-12-15',
+    source: 'https://arkoselabs.com/blog/the-latest-in-agent-traffic-muse-signs-grok-reroutes',
+    purposes: {
+      signatureAgent: 'unknown',
+      sources: [
+        'https://arkoselabs.com/blog/the-latest-in-agent-traffic-muse-signs-grok-reroutes',
+        'https://ppc.land/metas-muse-agent-gains-a-signed-id-in-a-quiet-test-datadome-finds/',
+      ],
+      checked: '2026-12-15',
+    },
+    evidence: [
+      {
+        level: 'observed',
+        source: 'https://arkoselabs.com/blog/the-latest-in-agent-traffic-muse-signs-grok-reroutes',
+        checked: '2026-12-15',
+        note: 'Vendor observation: Arkose and DataDome observed Muse signing with www.meta.com on 6-9 Nov 2026 before moving to muse.ai. This identity is also used by meta-webindexer: it identifies Meta, not Muse specifically. Purpose remains unknown; no local request capture.',
+      },
+      {
+        level: 'observed',
+        source:
+          'https://ppc.land/metas-muse-agent-gains-a-signed-id-in-a-quiet-test-datadome-finds/',
+        checked: '2026-12-15',
+        note: 'DataDome reports signing by both Muse and Meta-WebIndexer. The www.meta.com directory was reported serving five Ed25519 keys on 2026-12-15; this is vendor evidence, not operator documentation.',
+      },
+    ],
+    ipLists: [],
+  },
+  {
     operator: 'you',
     verifiedByCapture: false,
     checked,

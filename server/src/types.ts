@@ -157,7 +157,7 @@ export interface VerifierOptions {
   /** Opt into negative evidence from complete operator IP lists; default false. */
   flagSpoofedClaims?: boolean;
   /** Poppy replay defaults to one local verifier; inject shared atomic storage for replicas. */
-  poppy?: { enabled: boolean; replayStore?: NonceStore };
+  poppy?: { enabled: boolean; audience?: string; replayStore?: NonceStore };
   registry: Registry;
   authorities: readonly string[];
   fetcher?: Fetcher;

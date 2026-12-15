@@ -13,6 +13,7 @@ const clock = 1800000000;
 const entry = (identity) => defaultRegistry.find((o) => o.signatureAgent === identity);
 const operators = [
   { name: 'meta', identity: 'https://muse.ai', purpose: 'user_directed' },
+  { name: 'meta', identity: 'https://www.meta.com', purpose: 'unknown' },
   { name: 'kernel', identity: 'https://www.kernel.sh', purpose: 'intermediary' },
   {
     name: 'cloudflare_browser_run',
@@ -122,7 +123,7 @@ test('registry: added operators have exact HTTPS identities and allowlisted dire
     assert.equal(o.verifiedByCapture, name === 'openai');
   }
   assert.equal(entry('https://www.browserbase.com').intermediary, true);
-  assert.equal(defaultRegistry.filter((o) => o.directoryUrl).length, 11);
+  assert.equal(defaultRegistry.filter((o) => o.directoryUrl).length, 12);
   assert.ok(entry('https://muse.ai').evidence.some((e) => e.level === 'observed'));
   for (const o of defaultRegistry)
     assert.equal(
@@ -130,8 +131,9 @@ test('registry: added operators have exact HTTPS identities and allowlisted dire
       ['browserbase', 'kernel', 'cloudflare_browser_run', 'shopify_cloudsurf'].includes(o.operator),
       o.operator,
     );
-  // Amazon Bedrock AgentCore publishes no directory; the old Meta origin is not trusted for Muse.
-  assert.equal(entry('https://www.meta.com'), undefined);
+  // The shared Meta identity cannot establish Muse-specific purpose.
+  assert.equal(entry('https://www.meta.com').purposes.signatureAgent, 'unknown');
+  assert.ok(entry('https://www.meta.com').evidence.every((e) => e.level === 'observed'));
   assert.ok(!defaultRegistry.some((o) => /amazonaws|agentcore/i.test(o.directoryUrl ?? '')));
 });
 
@@ -343,7 +345,7 @@ test('unknown Signature-Agent is never fetched, also beside a trusted member', a
   const { urls, fetcher } = network();
   const verifier = verifierWith({ fetcher });
   for (const identity of [
-    'https://www.meta.com',
+    'https://www.meta.com/',
     'https://muse.ai/',
     'https://evil.example',
     'http://muse.ai',
@@ -679,7 +681,7 @@ test('purpose mappings cannot declare intermediary or conflict with its flag', (
   }
 });
 
-test('blocking provisional Muse leaves ten of eleven directories loaded and a failed refresh', async () => {
+test('blocking provisional Muse leaves eleven of twelve directories loaded and a failed refresh', async () => {
   let failMuse;
   const blocked = new Promise((_, reject) => {
     failMuse = reject;
@@ -692,7 +694,7 @@ test('blocking provisional Muse leaves ten of eleven directories loaded and a fa
   });
   const warming = verifier.warm();
   await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual(verifier.status().directories, { loaded: 10, total: 11 });
+  assert.deepEqual(verifier.status().directories, { loaded: 11, total: 12 });
   failMuse(new Error('egress blocked'));
   const result = await warming;
   assert.deepEqual(result.failed, [entry('https://muse.ai').directoryUrl]);

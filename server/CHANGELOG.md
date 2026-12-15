@@ -1,8 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.9.1 — 2026-12-16
 
 - Recognize `SunriseTranscriptionReach` as a server-only UA claim with dated `observed` evidence from a first-hand ai-robots-txt report. Keep operator attribution unverified and product class/purpose unknown; add no verification endpoint or browser signal.
+- Add optional `poppy.audience` for a Company identifier that differs from the browser session endpoint origin. Validate a canonical HTTPS origin at construction and compare the audience exactly; request URL binding remains unchanged and replay keys use the selected audience.
+- Add the observed `https://www.meta.com` Web Bot Auth identity under operator `meta`, with unknown purpose: the shared directory identifies Meta rather than Muse specifically. Include vendor sources and provenance; increase default directories to twelve (fourteen warm targets with Poppy) and add `www.meta.com` to outbound hosts.
 
 ## 0.9.0 — 2026-12-06
 

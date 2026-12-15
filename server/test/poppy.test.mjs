@@ -795,3 +795,73 @@ test('round2: duplicate Poppy kid across algorithms stays ambiguous after refres
   }
   assert.equal(calls, 2);
 });
+
+test('Company audience override binds the actual endpoint and namespaces replay by audience', async () => {
+  const audience = 'https://demoshop.example';
+  const keys = [];
+  const replayStore = {
+    async insertIfAbsent(key) {
+      keys.push(key);
+      return true;
+    },
+  };
+  const { v } = verifier({ poppy: { enabled: true, audience, replayStore } });
+  const req = request({ p: { aud: audience, htm: 'POST', htu: 'https://example.com/authorize' } });
+  req.method = 'POST';
+  req.target = '/authorize?secret=1#fragment';
+  assert.equal((await v.verify(req)).verification, 'signature_valid');
+  assert.deepEqual(keys, ['poppy:' + hash(JSON.stringify([client, audience, 'unique-request']))]);
+  assert.equal((await v.verify(request())).reason, 'poppy_audience');
+  for (const aud of [audience + '/', 'https://DEMOSHOP.example', [audience]]) {
+    assert.equal((await v.verify(request({ p: { aud } }))).reason, 'poppy_audience');
+  }
+  assert.equal(
+    (await v.verify(request({ p: { aud: audience, htu: audience + '/page' } }))).reason,
+    'poppy_request',
+  );
+  assert.equal(
+    (await v.verify(request({ p: { aud: audience, htm: 'POST' } }))).reason,
+    'poppy_request',
+  );
+  assert.equal(keys.length, 1);
+  const fallback = verifier({ poppy: { enabled: true, replayStore } }).v;
+  assert.equal((await fallback.verify(request())).verification, 'signature_valid');
+  assert.equal(
+    keys[1],
+    'poppy:' + hash(JSON.stringify([client, 'https://example.com', 'unique-request'])),
+  );
+});
+
+test('Poppy audience construction accepts only canonical HTTPS origins', () => {
+  for (const audience of ['https://demoshop.example', 'https://demoshop.example:8443']) {
+    assert.doesNotThrow(() => verifier({ poppy: { enabled: true, audience } }));
+  }
+  for (const audience of [
+    '',
+    null,
+    123,
+    [],
+    {},
+    'http://example.com',
+    'HTTPS://example.com',
+    'https://EXAMPLE.com',
+    'https://example.com/',
+    'https://example.com/path',
+    'https://example.com/.',
+    'https://example.com?',
+    'https://example.com#',
+    'https://user@example.com',
+    'https://user:pass@example.com',
+    'https://@example.com',
+    'https://example.com:443',
+    'https://example.com:08443',
+    ' https://example.com',
+    'https://example.com\n',
+    'https://example.com\\path',
+    'https://',
+  ]) {
+    for (const enabled of [true, false]) {
+      assert.throws(() => verifier({ poppy: { enabled, audience } }), /Invalid Poppy audience/);
+    }
+  }
+});

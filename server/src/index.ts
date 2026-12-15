@@ -61,6 +61,7 @@ export function createVerifier(options: VerifierOptions, sharedCache?: AgentCach
         config.now,
         config.poppyReplayStore,
         config.fetchTimeoutMs,
+        config.poppyAudience,
       )
     : undefined;
   const parseClaims = createClaimParser(config.registry);

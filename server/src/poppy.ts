@@ -176,6 +176,7 @@ export class PoppyVerifier {
     now: () => number,
     replayStore?: NonceStore,
     private replayTimeoutMs = 1000,
+    private audience?: string,
   ) {
     this.replay = replayStore ?? new MemoryNonceStore(10000, now);
   }
@@ -333,7 +334,8 @@ export class PoppyVerifier {
         return fail(reason);
       if (input.secure === false || !input.target) return fail('poppy_request');
       const origin = new URL('https://' + input.host).origin;
-      if (jwt.p.aud !== origin) return fail('poppy_audience');
+      const audience = this.audience ?? origin;
+      if (jwt.p.aud !== audience) return fail('poppy_audience');
       const url = new URL(input.target, origin);
       if (url.origin !== origin || url.username || url.password) return fail('poppy_request');
       url.search = '';
@@ -341,7 +343,7 @@ export class PoppyVerifier {
       if (jwt.p.htm !== input.method || jwt.p.htu !== url.href) return fail('poppy_request');
       if (h.has('authorization') || jwt.p.ath !== undefined) return fail('poppy_oauth_unsupported');
       reason = 'poppy_replay_capacity';
-      const key = 'poppy:' + hash(JSON.stringify([jwt.p.iss, jwt.p.aud, jwt.p.jti]));
+      const key = 'poppy:' + hash(JSON.stringify([jwt.p.iss, audience, jwt.p.jti]));
       const expires = Math.min(jwt.p.iat + 60, dlg.p.exp);
       if (!active()) return fail('poppy_deadline');
       if (cacheOnly && !isMemoryNonceStore(this.replay)) return fail('poppy_replay_capacity');
