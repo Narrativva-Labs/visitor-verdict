@@ -108,6 +108,18 @@ if (spec.awProfile) {
   if (typeof spec.awDelta === 'number') window.outerHeight += spec.awDelta;
   if (spec.awProfile === 'screen-kiosk') window.screen = {width:1364, height:window.outerHeight + 1};
 }
+var entropyCalls = 0;
+if (spec.museCase) {
+  navigator.userAgent = 'Mozilla/5.0 (X11; Linux x86_64) Chrome/158.0.0.0';
+  navigator.userAgentData.platform = 'Linux'; navigator.userAgentData.mobile = false;
+  if (spec.museCase === 'chrome') navigator.userAgentData.brands.push({brand:'Google Chrome'});
+  if (spec.museCase === 'mac') navigator.userAgentData.platform = 'macOS';
+  navigator.userAgentData.getHighEntropyValues = function (keys) {
+    entropyCalls++;
+    if (keys.join(',') !== 'architecture,bitness') throw Error('unexpected entropy keys');
+    return {then:function (resolve) { resolve({architecture:spec.museCase === 'x86' ? 'x86' : 'arm',bitness:'64'}); }};
+  };
+}
 // Agent UI marker DOM: id lookup with fixed parents and a recording MutationObserver.
 var rootNode = {}, bodyNode = {children: []}, markerNodes = Object.create(null), observers = [];
 document.documentElement = rootNode; document.body = bodyNode;
@@ -275,8 +287,8 @@ if (spec.poisonSnapshot) {
 }
 `;
 export const snapshot = `nativeJSON.stringify({events:spec.absentPrimary ? window[layerName].filter(function(e){return e && e.event === 'traffic_class';}) : captured,
-  agentReplayCleared:captured.some(function(e){return e.traffic_phase === 'agent' && Object.prototype.hasOwnProperty.call(e,'traffic_replay') && e.traffic_replay === undefined;}),writes:writes,storage:storage,state:window.__visitorVerdict,now:now,
+  agentReplayCleared:captured.some(function(e){return e.traffic_phase === 'agent' && Object.prototype.hasOwnProperty.call(e,'traffic_replay') && e.traffic_replay === undefined;}),entropyCalls:entropyCalls,writes:writes,storage:storage,state:window.__visitorVerdict,now:now,
   beforeFrozen:beforeFrozen,finalFrozen:Object.isFrozen(window.__visitorVerdict),
   readOnly:beforeDescriptor && beforeDescriptor.configurable === false && beforeDescriptor.set === undefined && typeof beforeDescriptor.get === 'function',
-  initialIntact:beforePoison && beforePoison.phase === 'initial' && beforePoison.version === '1.6.0',
+  initialIntact:beforePoison && beforePoison.phase === 'initial' && beforePoison.version === '1.7.0',
   previous:window.__visitorVerdictLast})`;

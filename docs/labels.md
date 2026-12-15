@@ -17,13 +17,14 @@ With sGTM or Vanilla, you do not need any `traffic_*` custom dimensions. Keep br
 ```text
 agent|claim|phase|replay
 anthropic|dom_host|final|-
+meta|fingerprint|final|-
 -|-|initial|-
 -|-|final|consent
 -|-|final|late
 openai|server_signature|agent|-
 ```
 
-Each position accepts only a string matching `[a-z][a-z_]{0,31}`; missing or invalid values become `-`. This validates the shape of an enum, not the truth of a claim. The fourth position carries `consent` for a late analytics consent replay, `late` for a 1.6.0 late human → suspicious final escalation, or `-` otherwise. The bundled CSP-safe GTM variable template **VV - traffic_detail** ([`gtm/templates/vv-traffic-detail.tpl`](../gtm/templates/vv-traffic-detail.tpl)) composes the value from the four data-layer publication keys without Custom JavaScript (`unsafe-eval`). The detector itself does not emit it. An operator can be absent even for a declared UA token; `human` means no automation detected.
+Each position accepts only a string matching `[a-z][a-z_]{0,31}`; missing or invalid values become `-`. This validates the shape of an enum, not the truth of a claim. The fourth position carries `consent` for a late analytics consent replay, `late` for a 1.6.0 late human → suspicious final escalation, or `-` otherwise. The bundled CSP-safe GTM variable template **VV - traffic_detail** ([`gtm/templates/vv-traffic-detail.tpl`](../gtm/templates/vv-traffic-detail.tpl)) composes the value from the four data-layer publication keys without Custom JavaScript (`unsafe-eval`). The detector itself does not emit it. A declared operator appears only with `declared_agent`. The single exception is the probabilistic MS hint `meta` / `fingerprint`, which can accompany `suspicious` or `automated`; it is never a declaration or verified identity. An operator can be absent even for a declared UA token; `human` means no automation detected.
 
 The `traffic_class` event still sends individual parameters `traffic_class`, `traffic_phase`, `traffic_score`, `traffic_version`, `traffic_agent`, `traffic_webmcp`, `traffic_agent_claim` and `traffic_replay`, plus the new `traffic_detail`. Only the class and detail dimensions are recommended; individual dimensions are optional for research. Use the claim position to monitor experimental `dom_host` separately from `dom_marker` and `ua_token`.
 
