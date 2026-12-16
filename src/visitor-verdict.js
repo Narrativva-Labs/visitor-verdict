@@ -4,7 +4,7 @@
   var own = Object.prototype.hasOwnProperty, tag = Object.prototype.toString;
   // Frames must not probe, publish, or touch this tab's storage.
   if (w.top !== w) { return; }
-  var version = '1.7.0', snapshot, claimed = false, activated = false, duplicate = false, claimListener = false;
+  var version = '1.7.1', snapshot, claimed = false, activated = false, duplicate = false, claimListener = false;
   // Keep the per-document inclusion marker in an event listener's closure.
   // Predefined public globals (even non-configurable ones) cannot claim it.
   function claim(event) {
@@ -104,7 +104,8 @@
         } else if (typeof value === 'boolean') { config[key] = value; }
       }
     }
-    var museMatch = false, museReady = false, museClosed = false, museTimer;
+    var museMatch = false, museReady = false, museClosed = false, museTimer, museWaiting = false;
+    var initialPending = false, initialTimer;
     var signals = [], families = {}, score = 0, hard = false, declared = false, strongAW = false;
     // Direct provenance is split: a declaration (AG, DM) never renews carried automation (CA).
     var directHard = false, directDeclared = false, carriedSuspicious = false;
@@ -490,6 +491,7 @@
           if (brands[j] && brands[j].brand === 'Chromium') { chromiumBrand = true; }
         }
         if (chromeBrand || !chromiumBrand || typeof hints.getHighEntropyValues !== 'function') { return; }
+        museWaiting = true;
         museTimer = w.setTimeout(stopMuse, Math.min(1500, config.idleMs));
         hints.getHighEntropyValues(['architecture', 'bitness']).then(function (values) {
           if (!done && !museClosed) {
@@ -500,8 +502,18 @@
       } catch (ignore) { stopMuse(); }
     }
     function stopMuse() {
+      museWaiting = false;
       museClosed = true;
       w.clearTimeout(museTimer);
+      flushInitial();
+    }
+    // Private pending flag is cleared before consumers can reenter any lifecycle path.
+    function flushInitial() {
+      if (!initialPending) { return; }
+      initialPending = false;
+      w.clearTimeout(initialTimer);
+      if (museReady) { museMatch = true; add('MS', 6, 'automationEnvironment'); }
+      initial = publish('initial');
     }
     function boundedTP(value) {
       return typeof value === 'number' && isFinite(value) && value >= 0 && value <= 255 &&
@@ -687,6 +699,7 @@
       } catch (ignore) {}
     }
     function publish(phase, isLate) {
+      if (phase !== 'initial') { flushInitial(); }
       // One initial, one agent phase, one ordinary final and at most one late final.
       if (isLate ? (!finalPublished || latePublished || latest !== 'human') : phase === 'initial' ? initialPublished : !initialPublished ||
           (phase === 'final' ? finalPublished : phase !== 'agent' || agentPublished)) { return initial; }
@@ -758,6 +771,7 @@
       return '';
     }
     function mark(operator) {
+      flushInitial();
       // Escalate only: automated keeps precedence; a repeated operator adds nothing.
       var nextClaim = hostClaim ? 'dom_host' : 'dom_marker';
       var changed = !hard && (latest !== 'declared_agent' || agent !== operator || agentClaim !== nextClaim);
@@ -1049,6 +1063,7 @@
       w.clearTimeout(timer);
     }
     function cleanup() {
+      flushInitial();
       exposure(); stopWorker(); stopMuse();
       if (ended || !canHide) {
         typingField = keyField = rapidField = cdpTarget = null; keyTime = cdpPoint = null;
@@ -1067,7 +1082,9 @@
       if (!suspended) { removeListener(w, 'pageshow', show, listenerOptions); }
     }
     function show(event) {
+      // A fresh load's pageshow (persisted false) must not cut the Muse wait short.
       if (!suspended || !event || !event.persisted) { return; }
+      flushInitial();
       suspended = false; ended = false;
       inputTrimmed = inputStopped = false;
       listenInput();
@@ -1076,6 +1093,7 @@
       visibility(); tools(true); late(); scheduleTools();
     }
     function finish() {
+      flushInitial();
       if (done) { return; }
       done = true; cleanup();
       playwright(); geometry();
@@ -1101,6 +1119,7 @@
     }
     var wasVisible = d.visibilityState !== 'hidden';
     function visibility() {
+      flushInitial();
       var becameHidden = wasVisible && d.visibilityState === 'hidden';
       wasVisible = d.visibilityState !== 'hidden';
       pointerKind = ''; keyField = null; keyTime = null; typingField = null; typingTimes = [];
@@ -1141,7 +1160,13 @@
       var operator = marker();
       if (operator) { mark(operator); }
       check(); watch();
-      initial = publish('initial'); ua = ''; brands = null;
+      if (museWaiting) {
+        initialPending = true;
+        initialTimer = w.setTimeout(flushInitial, Math.min(300, config.idleMs));
+      } else {
+        initialPending = true; flushInitial();
+      }
+      ua = ''; brands = null;
       scheduleTools();
       // Check again once watching: a consumer of the initial push may have added a marker.
       startWorker();

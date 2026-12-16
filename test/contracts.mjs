@@ -412,7 +412,7 @@ export async function runContracts(detectorSource) {
     // The deliberate DevTools scenario uses the original descriptor unchanged.
     assert.equal(device.userAgent, 'device UA');
   });
-  await test('GTM publication mappings, initial hard wiring, and optional readiness set match container 1.7.0', async () => {
+  await test('GTM publication mappings, initial hard wiring, and optional readiness set match container 1.7.1', async () => {
     const {containerVersion: c} = JSON.parse(await readFile(new URL('../gtm/container-import.json', import.meta.url), 'utf8'));
     for (const object of [c.container, ...c.tag, ...c.trigger, ...c.variable, ...c.folder, ...c.customTemplate]) assert.ok(object.name.startsWith('VV - '), object.name);
     assert.equal(c.tag.length, 2, 'Import creates detector and event tags only');
@@ -632,7 +632,7 @@ export async function runContracts(detectorSource) {
   await test('v1 snapshots are frozen, replaced per publication, and immune to public/data-layer poisoning', () => {
     const f = fixture();
     const initial = f.window.__visitorVerdict;
-    assert.ok(Object.isFrozen(initial)); assert.equal(initial.version, '1.7.0');
+    assert.ok(Object.isFrozen(initial)); assert.equal(initial.version, '1.7.1');
     assert.deepEqual(Object.keys(initial).sort(), ['class', 'phase', 'score', 'version', 'webmcp', 'webmcpCount']);
     const descriptor = Object.getOwnPropertyDescriptor(f.window, '__visitorVerdict');
     assert.equal(descriptor.configurable, false); assert.equal(descriptor.set, undefined);
@@ -649,7 +649,7 @@ export async function runContracts(detectorSource) {
     assert.equal(initial.phase, 'initial'); assert.equal(final.phase, 'final');
     assert.equal(final.class, 'human'); assert.equal(final.score, 3);
     assert.ok(!f.signals.includes('WD'));
-    assert.equal(f.window.dataLayer[1].traffic_version, '1.7.0');
+    assert.equal(f.window.dataLayer[1].traffic_version, '1.7.1');
     vm.runInContext(source, f.context); f.emit('pagehide'); f.advance(8000);
     assert.equal(f.window.dataLayer.length, 2);
   });
@@ -657,7 +657,7 @@ export async function runContracts(detectorSource) {
     for (const value of [{__tcDetector: true, __vvDetector: true, class: 'alien', score: Infinity, phase: 'final'}, {class: 'automated', score: 100}]) {
       const f = fixture({modify: ({window}) => {window.__visitorVerdict = value;}});
       assert.equal(f.window.__visitorVerdict.class, 'human');
-      assert.equal(f.window.dataLayer[0].traffic_version, '1.7.0');
+      assert.equal(f.window.dataLayer[0].traffic_version, '1.7.1');
       vm.runInContext(source, f.context); f.advance(8000); assert.equal(f.window.dataLayer.length, 2);
     }
     for (const descriptor of [{value: {class: 'alien', score: Infinity}}, {get() {return true;}}]) {
@@ -720,17 +720,17 @@ export async function runContracts(detectorSource) {
     const {summarize, paths} = await import('./adversarial/report.mjs');
     const events = paths.flatMap(path => ['initial', 'final'].map(phase => ({path, event: {
       event: 'traffic_class', traffic_class: 'human', traffic_phase: phase, traffic_score: 0,
-      traffic_version: '1.7.0', traffic_signals: []
+      traffic_version: '1.7.1', traffic_signals: []
     }})));
     const report = summarize({events});
     assert.equal(report.status, 'COMPLETE');
-    assert.ok(report.pages.every(p => p.initial.traffic_version === '1.7.0' && p.final.traffic_version === '1.7.0'));
+    assert.ok(report.pages.every(p => p.initial.traffic_version === '1.7.1' && p.final.traffic_version === '1.7.1'));
     delete events[0].event.traffic_version;
     assert.equal(summarize({events}).status, 'ERROR');
   });
   await test('B8 review: adversarial summaries separate one legitimate final replay and reject duplicates', async () => {
     const {summarize, paths} = await import('./adversarial/report.mjs');
-    const event = phase => ({event:'traffic_class',traffic_phase:phase,traffic_class:'human',traffic_score:0,traffic_version:'1.7.0',traffic_signals:[]});
+    const event = phase => ({event:'traffic_class',traffic_phase:phase,traffic_class:'human',traffic_score:0,traffic_version:'1.7.1',traffic_signals:[]});
     const events = paths.flatMap(path => ['initial','final'].map(phase => ({path,event:event(phase)})));
     const replay = {path:paths[0],event:{...event('final'),traffic_replay:'consent'}};
     assert.equal(summarize({events:[...events,replay]}).status,'COMPLETE');
@@ -752,7 +752,7 @@ export async function runContracts(detectorSource) {
     }});
     f.emit('pagehide'); vm.runInContext(source, f.context); f.advance(8000);
     assert.deepEqual(events.map(e => e.traffic_phase), ['initial', 'final']);
-    assert.ok(events.every(e => e.traffic_class === 'human' && Number.isFinite(e.traffic_score) && e.traffic_version === '1.7.0'));
+    assert.ok(events.every(e => e.traffic_class === 'human' && Number.isFinite(e.traffic_score) && e.traffic_version === '1.7.1'));
     assert.equal(f.window.__visitorVerdict.phase, 'final');
   });
   await test('Initial synchronous; final once after 8000 visible ms; idle alone stays human', () => {
@@ -984,16 +984,19 @@ export async function runContracts(detectorSource) {
     document.hasFocus = () => false;
     change(objects);
   }
-  await test('MS: observed M7 yields final meta/fingerprint, initial stays synchronous; no hint carry', async () => {
+  await test('MS: observed M7 yields initial and final meta/fingerprint; no hint carry', async () => {
     let calls = 0, contexts = 0;
     const f = fixture({modify: o => {
       museProfile(o, keys => {calls++; assert.deepEqual([...keys], ['architecture', 'bitness']); return Promise.resolve(muse.highEntropy);});
       const create = o.document.createElement;
       o.document.createElement = name => {contexts++; return create(name);};
     }});
-    assert.equal(f.window.__visitorVerdict.agent, undefined);
+    assert.equal(publications(f).length, 0);
     await Promise.resolve();
-    assert.equal(f.window.__visitorVerdict.agent, undefined);
+    assert.equal(publications(f)[0].traffic_phase, 'initial');
+    assert.equal(publications(f)[0].traffic_class, 'suspicious');
+    assert.equal(publications(f)[0].traffic_agent, 'meta');
+    assert.equal(publications(f)[0].traffic_agent_claim, 'fingerprint');
     f.emit('click', {isTrusted: true}); f.advance(8000);
     const final = publications(f).at(-1);
     assert.equal(calls, 1); assert.equal(contexts, 1);
@@ -1005,6 +1008,102 @@ export async function runContracts(detectorSource) {
     const next = fixture({store: f.store}); assert.equal(next.window.__visitorVerdict.agent, undefined);
     f.window.dataLayer.push(consent('granted'));
     assert.equal(publications(f).at(-1).traffic_agent_claim, 'fingerprint');
+  });
+  await test('MS: non-arm and rejection settle a human initial before the bound', async () => {
+    for (const reject of [false, true]) {
+      let settle;
+      const f = fixture({modify: o => museProfile(o, () => new Promise((resolve, fail) => {
+        settle = reject ? fail : resolve;
+      }))});
+      assert.equal(publications(f).length, 0);
+      f.advance(100); assert.equal(publications(f).length, 0);
+      settle(reject ? Error('denied') : {architecture:'x86'}); await Promise.resolve();
+      assert.equal(publications(f).length, 1);
+      assert.equal(publications(f)[0].traffic_class, 'human');
+      assert.equal(publications(f)[0].traffic_agent, undefined);
+      f.advance(8000);
+      assert.deepEqual(publications(f).map(e => e.traffic_phase), ['initial', 'final']);
+    }
+  });
+  await test('MS: initial bound is min(300, idleMs), while final retains the 1500ms window', async () => {
+    for (const idleMs of [100, 8000]) for (const delayedArm of [false, true]) {
+      let resolve, calls = 0;
+      const f = fixture({config:{idleMs, webgl:true, debug:true}, modify: o => museProfile(o, () => {
+        calls++; return new Promise(r => {resolve = r;});
+      })});
+      const bound = Math.min(300, idleMs);
+      f.advance(bound - 1); assert.equal(publications(f).length, 0);
+      f.advance(1);
+      assert.equal(publications(f)[0].traffic_phase, 'initial');
+      assert.equal(publications(f)[0].traffic_class, 'human');
+      if (delayedArm) { resolve(muse.highEntropy); await Promise.resolve(); }
+      f.advance(8000);
+      assert.equal(calls, 1);
+      assert.deepEqual(publications(f).map(e => e.traffic_phase), ['initial', 'final']);
+      assert.equal(publications(f).at(-1).traffic_agent, delayedArm && idleMs > 300 ? 'meta' : undefined);
+    }
+  });
+  await test('MS: lifecycle interrupts flush initial before final exactly once', async () => {
+    for (const mode of ['pagehide', 'hidden', 'bfcache']) {
+      let resolve;
+      const f = fixture({modify: o => museProfile(o, () => new Promise(r => {resolve = r;}))});
+      f.advance(50);
+      if (mode === 'hidden') { f.document.visibilityState = 'hidden'; f.emit('visibilitychange'); }
+      else f.emit('pagehide', {persisted:mode === 'bfcache'});
+      assert.deepEqual(publications(f).map(e => e.traffic_phase), ['initial', 'final']);
+      assert.equal(publications(f)[0].traffic_class, 'human');
+      resolve(muse.highEntropy); await Promise.resolve();
+      if (mode === 'bfcache') f.emit('pageshow', {persisted:true});
+      f.emit('pagehide'); f.advance(8000);
+      assert.deepEqual(publications(f).map(e => e.traffic_phase), ['initial', 'final']);
+      assert.ok(!f.signals.includes('MS'));
+    }
+  });
+  await test('MS: live consent, fresh pageshow and input during wait do not cut it short', async () => {
+    for (const mode of ['consent', 'pageshow', 'focusin', 'click', 'keydown']) {
+      let resolve;
+      const f = fixture({modify: o => museProfile(o, () => new Promise(r => {resolve = r;}))});
+      f.advance(50);
+      if (mode === 'consent') f.window.dataLayer.push(consent('granted'));
+      else if (mode === 'pageshow') f.emit('pageshow', {persisted:false});
+      else f.emit(mode, {isTrusted: mode !== 'focusin'});
+      assert.equal(publications(f).length, 0, mode);
+      resolve(muse.highEntropy); await Promise.resolve();
+      assert.equal(publications(f)[0].traffic_phase, 'initial', mode);
+      assert.equal(publications(f)[0].traffic_agent, 'meta', mode);
+      assert.equal(publications(f)[0].traffic_agent_claim, 'fingerprint', mode);
+      f.emit('pagehide'); f.advance(8000);
+      assert.deepEqual(publications(f).map(e => e.traffic_phase), ['initial', 'final'], mode);
+      assert.ok(publications(f).every(e => !e.traffic_replay), mode);
+    }
+  });
+  await test('MS: marker during wait publishes initial, agent, final once and retains later MS', async () => {
+    const dom = markerDOM();
+    let resolve;
+    const f = fixture({modify: o => {
+      museProfile(o, () => new Promise(r => {resolve = r;})); dom.modify(o);
+    }});
+    dom.insert('codex-agent-overlay-root');
+    assert.deepEqual(publications(f).map(e => e.traffic_phase), ['initial', 'agent']);
+    resolve(muse.highEntropy); await Promise.resolve(); f.advance(8000);
+    assert.deepEqual(publications(f).map(e => e.traffic_phase), ['initial', 'agent', 'final']);
+    assert.equal(publications(f).at(-1).traffic_agent_claim, 'dom_marker');
+    assert.ok(f.signals.includes('MS'));
+  });
+  await test('MS: initial consumer may reenter pagehide without duplicate or lost final', async () => {
+    let resolve, hide;
+    const f = fixture({modify: o => {
+      museProfile(o, () => new Promise(r => {resolve = r;}));
+      o.window.dataLayer.push = function (...events) {
+        const result = Array.prototype.push.apply(this, events);
+        if (events.some(e => e.traffic_phase === 'initial')) hide?.();
+        return result;
+      };
+    }});
+    hide = () => f.emit('pagehide');
+    resolve(muse.highEntropy); await Promise.resolve(); f.advance(8000);
+    assert.deepEqual(publications(f).map(e => e.traffic_phase), ['initial', 'final']);
+    assert.ok(publications(f).every(e => e.traffic_agent_claim === 'fingerprint'));
   });
   await test('MS: ordinary and unsupported visitors never request high entropy', () => {
     const gpu = o => {o.document.createElement = () => ({getContext: () => ({
@@ -1025,6 +1124,9 @@ export async function runContracts(detectorSource) {
     for (const change of changes) {
       let calls = 0;
       const f = fixture({modify: o => museProfile(o, () => {calls++; throw Error('unexpected');}, change)});
+      assert.equal(publications(f).length, 1, 'Initial published before script returns');
+      assert.equal(publications(f)[0].traffic_phase, 'initial');
+      assert.ok(![...f.timers.values()].some(t => t.at > 10000 && t.at <= 10300), 'No initial delay timer');
       f.advance(8000); assert.equal(calls, 0); assert.ok(!f.signals.includes('MS'));
       assert.equal(f.window.__visitorVerdict.agent, undefined);
     }
@@ -1231,8 +1333,10 @@ export async function runContracts(detectorSource) {
           objects.navigator.userAgentData.getHighEntropyValues = () => {queries++; return Promise.resolve({architecture:'arm'});};
         }});
         const expected = architecture === 'arm' && renderer?.includes('SwiftShader');
+        // Publish the bounded initial before inspecting its synchronous AW evidence.
+        f.advance(300);
         assert.equal(f.signals.includes('AW'), !!expected);
-        f.advance(8000);
+        f.advance(7700);
         assert.equal(f.window.__visitorVerdict.class, expected ? 'suspicious' : 'human');
         assert.equal(queries, renderer?.includes('SwiftShader') ? 1 : 0);
         assert.ok(!JSON.stringify([...f.store]).includes('SwiftShader'));
@@ -2603,11 +2707,11 @@ export async function runContracts(detectorSource) {
       assert.deepEqual(phases(f), ['initial', 'agent']);
       const event = f.window.dataLayer[1];
       assert.deepEqual({...event, traffic_signals: undefined}, {event: 'traffic_class', traffic_class: 'declared_agent', traffic_phase: 'agent',
-        traffic_score: 100, traffic_version: '1.7.0', traffic_webmcp: 'none', traffic_webmcp_count: 0, traffic_agent: operator, traffic_agent_claim: 'dom_marker', traffic_signals: undefined});
+        traffic_score: 100, traffic_version: '1.7.1', traffic_webmcp: 'none', traffic_webmcp_count: 0, traffic_agent: operator, traffic_agent_claim: 'dom_marker', traffic_signals: undefined});
       assert.ok(event.traffic_signals.includes('DM'));
       const snapshot = f.window.__visitorVerdict;
       assert.notEqual(snapshot, initial); assert.ok(Object.isFrozen(snapshot));
-      assert.deepEqual({...snapshot}, {class: 'declared_agent', score: 100, phase: 'agent', version: '1.7.0', webmcp: 'none', webmcpCount: 0, agent: operator, claim: 'dom_marker'});
+      assert.deepEqual({...snapshot}, {class: 'declared_agent', score: 100, phase: 'agent', version: '1.7.1', webmcp: 'none', webmcpCount: 0, agent: operator, claim: 'dom_marker'});
       assert.equal(initial.class, 'human', 'Earlier snapshot keeps its values');
       assert.equal(dom.active, 0, 'Disconnected once found');
       assert.deepEqual(JSON.parse(f.store.get('visitor_verdict')).lastClass, {value: 'declared_agent', direct: true, agent: operator, claim: 'dom_marker'}, 'Persisted immediately');
@@ -2629,7 +2733,7 @@ export async function runContracts(detectorSource) {
     assert.equal(f.timers.size, 1, 'Bounded TG polling continues after final');
     f.advance(30000); dom.insert('codex-agent-overlay-root');
     assert.deepEqual(phases(f), ['initial', 'final', 'agent']);
-    assert.deepEqual({...f.window.__visitorVerdict}, {class: 'declared_agent', score: 100, phase: 'agent', version: '1.7.0', webmcp: 'none', webmcpCount: 0, agent: 'openai', claim: 'dom_marker'});
+    assert.deepEqual({...f.window.__visitorVerdict}, {class: 'declared_agent', score: 100, phase: 'agent', version: '1.7.1', webmcp: 'none', webmcpCount: 0, agent: 'openai', claim: 'dom_marker'});
     assert.deepEqual(JSON.parse(f.store.get('visitor_verdict')).lastClass, {value: 'declared_agent', direct: true, agent: 'openai', claim: 'dom_marker'});
     assert.equal(dom.active, 0);
     f.emit('pagehide'); assert.equal(Object.keys(f.listeners).filter(name => !['visitor-verdict:claim', 'toolactivated', 'toolcancel', 'pagehide'].includes(name)).length, 0);

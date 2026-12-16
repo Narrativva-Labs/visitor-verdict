@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.1 — 2026-12-16
+
+- Fix M13 field results where page_view was labelled human before the asynchronous Muse profile completed. Only MS pre-filter matches defer initial until settlement or `min(300 ms, idleMs)`; accepted ARM evidence can now publish initial as suspicious with probabilistic `meta` / `fingerprint`. Flush pending initial before hiding, BFCache restore or another publication (input, fresh `pageshow` and live consent do not end the wait), preserve the final 1500 ms acceptance window, and keep non-matching browsers synchronous.
+
 ## 1.7.0 — 2026-12-16
 
 - Add observed MS Muse profile: request only architecture/bitness after Linux desktop Chromium-only + SwiftShader pre-filter, with timeout and final-phase safety. Report probabilistic `meta` / `fingerprint` through existing fields and GTM detail format, directly suspicious with no independent carry or blocking. Preserve AW's existing ≤2 px screen overflow tolerance with regression coverage. Document Linux ARM software-rendering false positives and conditional high-entropy privacy boundary.

@@ -42,7 +42,9 @@ try {
         assert.equal(result.state.agent, mode === 'muse' ? 'meta' : undefined);
         assert.equal(result.state.claim, mode === 'muse' ? 'fingerprint' : undefined);
         if (mode === 'muse') assert.equal(result.state.class, 'suspicious');
-        assert.equal(result.events[0].traffic_agent, undefined);
+        assert.equal(result.events[0].traffic_phase, 'initial');
+        assert.equal(result.events[0].traffic_agent, mode === 'muse' ? 'meta' : undefined);
+        assert.equal(result.events[0].traffic_agent_claim, mode === 'muse' ? 'fingerprint' : undefined);
         console.log(`PASS ${artifact} ${mode}`);
       } finally { await page.close(); }
     }
