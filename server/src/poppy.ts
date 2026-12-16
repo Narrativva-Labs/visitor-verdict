@@ -318,7 +318,8 @@ export class PoppyVerifier {
         !time(jwt.p.iat) ||
         Math.abs(now - jwt.p.iat) > 60 ||
         jwt.p.iat > dlg.p.exp ||
-        jwt.p.iat < dlg.p.iat
+        // Poppy 1.0 doesn't order Session and delegation iat; separate signers may disagree by seconds.
+        jwt.p.iat < dlg.p.iat - 60
       )
         return fail('poppy_time');
       reason = 'poppy_request';
