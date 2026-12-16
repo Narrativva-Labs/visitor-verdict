@@ -1,7 +1,7 @@
 {
   "$schema": "./registry.schema.json",
-  "registryVersion": "1.7.0",
-  "detectorVersion": "1.7.0",
+  "registryVersion": "1.7.1",
+  "detectorVersion": "1.7.1",
   "description": "Versioned evidence catalogue, not runtime configuration. validated is scoped to the listed verification, not population accuracy. Code status governs emission; token/element status describes product evidence. Retired legacy UA literals can remain compatible with an active output code when retirementReason explicitly records this. Unknown version ranges must stay explicit. Consent replay is publication metadata only: one late analytics_storage grant update can replay the latest result as final with traffic_replay=consent; no scoring signal or persisted consent state.",
   "signals": [
     {
@@ -1824,7 +1824,7 @@
       "code": "MS",
       "family": "environment",
       "scoringFamily": "automationEnvironment",
-      "check": "Final only: Linux desktop UA containing X11; Linux x86_64, UA-CH platform Linux and mobile false, Chromium brand without Google Chrome, SwiftShader from opt-in WG, then architecture arm from one getHighEntropyValues(['architecture','bitness']) request (1500 ms maximum). Directly suspicious; automationEnvironment family cap; no CS provenance by itself. Reports operator meta and evidence fingerprint, never declaration or verified identity. Bitness is requested but not required; 6 cores, 8–16 GB and 1920x1080 are supporting observations only.",
+      "check": "Initial or final: Linux desktop UA containing X11; Linux x86_64, UA-CH platform Linux and mobile false, Chromium brand without Google Chrome, SwiftShader from opt-in WG, then architecture arm from one getHighEntropyValues(['architecture','bitness']) request (1500 ms maximum). Directly suspicious; automationEnvironment family cap; no CS provenance by itself. Reports operator meta and evidence fingerprint, never declaration or verified identity. Bitness is requested but not required; 6 cores, 8–16 GB and 1920x1080 are supporting observations only. Only pre-filter matches defer initial until promise settlement or min(300 ms, idleMs); lifecycle/publication activity flushes initial first. ARM before initial publication adds MS there; later accepted ARM still adds MS at final within the existing 1500 ms window.",
       "weight": 6,
       "hardness": "direct-suspicious",
       "status": "observed",

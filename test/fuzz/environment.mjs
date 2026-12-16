@@ -290,5 +290,5 @@ export const snapshot = `nativeJSON.stringify({events:spec.absentPrimary ? windo
   agentReplayCleared:captured.some(function(e){return e.traffic_phase === 'agent' && Object.prototype.hasOwnProperty.call(e,'traffic_replay') && e.traffic_replay === undefined;}),entropyCalls:entropyCalls,writes:writes,storage:storage,state:window.__visitorVerdict,now:now,
   beforeFrozen:beforeFrozen,finalFrozen:Object.isFrozen(window.__visitorVerdict),
   readOnly:beforeDescriptor && beforeDescriptor.configurable === false && beforeDescriptor.set === undefined && typeof beforeDescriptor.get === 'function',
-  initialIntact:beforePoison && beforePoison.phase === 'initial' && beforePoison.version === '1.7.0',
+  initialIntact:beforePoison && beforePoison.phase === 'initial' && beforePoison.version === '1.7.1',
   previous:window.__visitorVerdictLast})`;
