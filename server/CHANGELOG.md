@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.2 — 2026-12-16
+
+- Poppy: accept a Session JWT whose `iat` precedes its delegation's `iat` by up to 60 seconds. Poppy 1.0 does not order the two, and a real Meta Muse browser join was rejected with `poppy_time` while its Session `iat` matched our clock within 2.4 s and its delegation lasted 6 h. Expiry, the 24-hour delegation bound and the 60-second Session skew are unchanged.
+
 ## 0.9.1 — 2026-12-16
 
 - Recognize `SunriseTranscriptionReach` as a server-only UA claim with dated `observed` evidence from a first-hand ai-robots-txt report. Keep operator attribution unverified and product class/purpose unknown; add no verification endpoint or browser signal.

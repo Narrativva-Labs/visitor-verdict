@@ -423,6 +423,19 @@ test('delegation iat permits 60 seconds skew, preserving expiration and 24h boun
     assert.equal((await v.verify(request({ dp }))).reason, 'poppy_time');
   }
 });
+test('session iat may precede delegation iat by up to 60 seconds', async () => {
+  for (const [gap, ok] of [
+    [1, true],
+    [2, true],
+    [60, true],
+    [61, false],
+  ]) {
+    const { v } = verifier();
+    const verdict = await v.verify(request({ dp: { iat: now - 30 + gap }, p: { iat: now - 30 } }));
+    assert.equal(verdict.verification, ok ? 'signature_valid' : 'none', `gap ${gap}`);
+    if (!ok) assert.equal(verdict.reason, 'poppy_time');
+  }
+});
 test('JWKS keeps supported public roots alongside unsupported peers', async () => {
   const unsupported = [
     { kty: 'OKP', crv: 'Ed25519', x: 'public', kid: 'ed' },
