@@ -27,7 +27,7 @@ const operators = [
   { name: 'openai', identity: 'https://chatgpt.com', purpose: 'user_directed' },
   { name: 'middlenetwork', identity: 'https://user-bot.middle.network', purpose: 'user_directed' },
   { name: 'middlenetwork', identity: 'https://check-bot.middle.network', purpose: 'crawler' },
-  { name: 'metricsmine', identity: 'https://app.metricsmine.com', purpose: 'unknown' },
+  { name: 'metricsmine', identity: 'https://app.metricsmine.com', purpose: 'crawler' },
   { name: 'scanmyseo', identity: 'https://www.scanmyseo.com', purpose: 'crawler' },
 ];
 function keyPair(kid) {

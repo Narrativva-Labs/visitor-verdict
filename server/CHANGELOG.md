@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Add documented server-only UA claims for metricsmine and ScanMySEO's Cozmo crawler and preview fetcher. Unsigned requests remain `crawler_unverified`; no browser signals or IP/DNS verification rules are added.
-- Register the exact `app.metricsmine.com` and `www.scanmyseo.com` Web Bot Auth identities and directories, checked 2026-12-18 without local signed-request captures. ScanMySEO's audit identity has crawler purpose; metricsmine retains unknown purpose because one identity covers requested analyses and scheduled crawls. The default registry has fourteen directories (sixteen warm targets with Poppy).
+- Register the exact `app.metricsmine.com` and `www.scanmyseo.com` Web Bot Auth identities and directories, checked 2026-12-18 without local signed-request captures. Both identities have crawler purpose, so valid signatures produce `crawler_verified`. metricsmine's one identity covers requested analyses and scheduled crawls; both are SEO-tool fetches, not an interactive agent. The default registry has fourteen directories (sixteen warm targets with Poppy).
 
 ## 0.9.2 — 2026-12-16
 

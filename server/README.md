@@ -386,11 +386,11 @@ were retrieved on 2026-12-18; evidence is `documented`, with no local signed-req
 capture. These server-only tokens produce `crawler_unverified` without proof.
 ScanMySEO's HTTP client signs requests; its renderer and preview fetcher do not.
 Some browser rechecks omit its UA token; the audit header is not a detection rule.
-Valid ScanMySEO signatures have crawler purpose and produce `crawler_verified`.
-metricsmine shares one signing identity across requested analyses and scheduled
-crawls, so its verified purpose remains `unknown` (`agent_verified` under the
-existing signature taxonomy); the signature does not establish an interactive
-browser agent. Neither entry adds IP/DNS verification or browser probes.
+Valid signatures from either operator have crawler purpose and produce
+`crawler_verified`. metricsmine shares one signing identity across requested
+analyses and scheduled crawls; both are SEO-tool fetches, not an interactive
+agent, so a signature never moves its traffic into `agent_verified`. Neither
+entry adds IP/DNS verification or browser probes.
 
 `SunriseTranscriptionReach` is a server-only observed UA claim, based on a
 [first-hand report in ai-robots-txt](https://github.com/ai-robots-txt/ai.robots.txt/commit/c38190b10c2f25ccdd6a2fff1002fdd420e0798d)

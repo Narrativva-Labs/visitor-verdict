@@ -432,8 +432,9 @@ export const additionalOperators: Operator[] = [
     extraUaTokens: ['metricsmine'],
     ipLists: [],
     purposes: {
-      // One identity covers both requested page analyses and scheduled site crawls.
-      signatureAgent: 'unknown',
+      // One identity covers requested page analyses and scheduled site crawls; both are
+      // SEO-tool fetches, not an interactive agent, so verified traffic stays a crawler.
+      signatureAgent: 'crawler',
       sources: ['https://www.metricsmine.com/bot'],
       checked: '2026-12-18',
     },
@@ -443,7 +444,7 @@ export const additionalOperators: Operator[] = [
         source: 'https://www.metricsmine.com/bot',
         checked: '2026-12-18',
         uaTokens: ['metricsmine'],
-        note: 'Operator documents metricsmine/1.0, an SEO analyzer for requested page fetches and scheduled site crawls, signing as app.metricsmine.com. Public Ed25519 directory retrieved; no local signed-request capture. UA alone is not verification; the shared signing identity does not distinguish the two workflows.',
+        note: 'Operator documents metricsmine/1.0, an SEO analyzer for requested page fetches and scheduled site crawls, signing as app.metricsmine.com. Public Ed25519 directory retrieved; no local signed-request capture. UA alone is not verification; the shared signing identity covers both workflows, which are classed as crawler traffic.',
       },
     ],
   },
