@@ -422,4 +422,60 @@ export const additionalOperators: Operator[] = [
       },
     ],
   },
+  {
+    operator: 'metricsmine',
+    signatureAgent: 'https://app.metricsmine.com',
+    directoryUrl: 'https://app.metricsmine.com/.well-known/http-message-signatures-directory',
+    verifiedByCapture: false,
+    checked: '2026-12-18',
+    source: 'https://www.metricsmine.com/bot',
+    extraUaTokens: ['metricsmine'],
+    ipLists: [],
+    purposes: {
+      // One identity covers both requested page analyses and scheduled site crawls.
+      signatureAgent: 'unknown',
+      sources: ['https://www.metricsmine.com/bot'],
+      checked: '2026-12-18',
+    },
+    evidence: [
+      {
+        level: 'documented',
+        source: 'https://www.metricsmine.com/bot',
+        checked: '2026-12-18',
+        uaTokens: ['metricsmine'],
+        note: 'Operator documents metricsmine/1.0, an SEO analyzer for requested page fetches and scheduled site crawls, signing as app.metricsmine.com. Public Ed25519 directory retrieved; no local signed-request capture. UA alone is not verification; the shared signing identity does not distinguish the two workflows.',
+      },
+    ],
+  },
+  {
+    operator: 'scanmyseo',
+    signatureAgent: 'https://www.scanmyseo.com',
+    directoryUrl: 'https://www.scanmyseo.com/.well-known/http-message-signatures-directory',
+    verifiedByCapture: false,
+    checked: '2026-12-18',
+    source: 'https://www.scanmyseo.com/cozmo-bot',
+    extraUaTokens: ['ScanMySEO', 'ScanMySEO-Preview'],
+    ipLists: [],
+    purposes: {
+      signatureAgent: 'crawler',
+      sources: ['https://www.scanmyseo.com/cozmo-bot'],
+      checked: '2026-12-18',
+    },
+    evidence: [
+      {
+        level: 'documented',
+        source: 'https://www.scanmyseo.com/cozmo-bot',
+        checked: '2026-12-18',
+        uaTokens: ['ScanMySEO'],
+        note: 'Operator documents Cozmo ScanMySEO/1.0 as a read-only audit crawler. HTTP client requests sign as www.scanmyseo.com; Chrome rendering requests are unsigned and some rechecks omit the UA token. Public Ed25519 directory retrieved; no local signed-request capture or fixed IP verification.',
+      },
+      {
+        level: 'documented',
+        source: 'https://www.scanmyseo.com/cozmo-bot',
+        checked: '2026-12-18',
+        uaTokens: ['ScanMySEO-Preview'],
+        note: 'Separate staff preview fetcher, version 1.0, limited to three public HTTPS pages and twelve requests. Requests are unsigned; UA recognition does not verify the operator.',
+      },
+    ],
+  },
 ];

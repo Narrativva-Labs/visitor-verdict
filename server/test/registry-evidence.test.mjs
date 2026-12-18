@@ -172,6 +172,49 @@ test('observed SunriseTranscriptionReach claim stays unverified and unmapped', a
   }
 });
 
+test('documented SEO claims stay unverified and distinguish crawler and preview tokens', async () => {
+  const v = createVerifier({
+    registry: defaultRegistry,
+    authorities: ['example.com'],
+    flagSpoofedClaims: true,
+    fetcher: async () => assert.fail('unsigned SEO claims must not fetch'),
+    reverseDns: {
+      enabled: true,
+      resolver: {
+        reverse: async () => assert.fail('SEO claims have no DNS verification rule'),
+        resolve4: async () => assert.fail('SEO claims have no DNS verification rule'),
+        resolve6: async () => assert.fail('SEO claims have no DNS verification rule'),
+      },
+    },
+  });
+  for (const [token, kind] of [
+    ['metricsmine', 'crawler'],
+    ['ScanMySEO', 'crawler'],
+    ['ScanMySEO-Preview', 'fetcher'],
+  ]) {
+    const entry = defaultRegistry.find((o) => o.extraUaTokens?.includes(token));
+    assert.equal(entry.verifiedByCapture, false);
+    assert.ok(entry.evidence.some((e) => e.level === 'documented' && e.uaTokens.includes(token)));
+    for (const ua of [token + '/1.0', 'Mozilla/5.0 ' + token.toLowerCase() + '/1.0']) {
+      const result = await v.verify(request(ua));
+      assert.deepEqual(result.claimed.uaTokens, [token]);
+      assert.equal(result.verified, undefined);
+      assert.equal(result.verification, 'no_signature');
+      assert.equal(result.agent_purpose, 'unknown');
+      assert.equal(result.token_class, kind);
+      assert.deepEqual(visitorLabels({ verdict: result }), {
+        vv_type: 'crawler_unverified',
+        vv_detail: 'none|no_signature|unknown|ua_token|-|-',
+      });
+    }
+    for (const ua of ['Not' + token + '/1.0', token + '-Other/1.0']) {
+      const result = await v.verify(request(ua));
+      assert.deepEqual(result.claimed.uaTokens, []);
+      assert.equal(visitorLabels({ verdict: result }).vv_type, 'unclassified');
+    }
+  }
+});
+
 test('IP shared-feed purpose includes eligible tokens with unknown roles', async () => {
   const v = verifier('naver', 'unrelated.example', async () =>
     Response.json({ prefixes: [{ ipv4Prefix: '192.0.2.1/32' }] }),

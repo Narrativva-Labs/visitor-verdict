@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Add documented server-only UA claims for metricsmine and ScanMySEO's Cozmo crawler and preview fetcher. Unsigned requests remain `crawler_unverified`; no browser signals or IP/DNS verification rules are added.
+- Register the exact `app.metricsmine.com` and `www.scanmyseo.com` Web Bot Auth identities and directories, checked 2026-12-18 without local signed-request captures. ScanMySEO's audit identity has crawler purpose; metricsmine retains unknown purpose because one identity covers requested analyses and scheduled crawls. The default registry has fourteen directories (sixteen warm targets with Poppy).
+
 ## 0.9.2 — 2026-12-16
 
 - Poppy: accept a Session JWT whose `iat` precedes its delegation's `iat` by up to 60 seconds. Poppy 1.0 does not order the two, and a real Meta Muse browser join was rejected with `poppy_time` while its Session `iat` matched our clock within 2.4 s and its delegation lasted 6 h. Expiry, the 24-hour delegation bound and the 60-second Session skew are unchanged.

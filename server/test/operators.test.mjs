@@ -27,6 +27,8 @@ const operators = [
   { name: 'openai', identity: 'https://chatgpt.com', purpose: 'user_directed' },
   { name: 'middlenetwork', identity: 'https://user-bot.middle.network', purpose: 'user_directed' },
   { name: 'middlenetwork', identity: 'https://check-bot.middle.network', purpose: 'crawler' },
+  { name: 'metricsmine', identity: 'https://app.metricsmine.com', purpose: 'unknown' },
+  { name: 'scanmyseo', identity: 'https://www.scanmyseo.com', purpose: 'crawler' },
 ];
 function keyPair(kid) {
   const pair = generateKeyPairSync('ed25519');
@@ -73,9 +75,14 @@ function labelled({
   nonce = 'n-' + label,
   extra = [],
   paramsExtra = '',
+  includeMethod = true,
 }) {
-  const components = ['"@authority"', '"@method"'];
-  const lines = ['"@authority": shop.example', '"@method": GET'];
+  const components = ['"@authority"'];
+  const lines = ['"@authority": shop.example'];
+  if (includeMethod) {
+    components.push('"@method"');
+    lines.push('"@method": GET');
+  }
   if (members)
     for (const member of cover) {
       components.push(`"signature-agent";key="${member}"`);
@@ -123,7 +130,7 @@ test('registry: added operators have exact HTTPS identities and allowlisted dire
     assert.equal(o.verifiedByCapture, name === 'openai');
   }
   assert.equal(entry('https://www.browserbase.com').intermediary, true);
-  assert.equal(defaultRegistry.filter((o) => o.directoryUrl).length, 12);
+  assert.equal(defaultRegistry.filter((o) => o.directoryUrl).length, 14);
   assert.ok(entry('https://muse.ai').evidence.some((e) => e.level === 'observed'));
   for (const o of defaultRegistry)
     assert.equal(
@@ -206,6 +213,36 @@ for (const { name, identity, purpose, label = 'sig1' } of operators) {
     );
     assert.equal(v.verification, 'signature_valid');
     assert.equal(v.verified.attribution, 'label');
+  });
+}
+
+for (const { name, identity, purpose } of operators.filter((o) =>
+  ['metricsmine', 'scanmyseo'].includes(o.name),
+)) {
+  test(`${name}: documented authority-only profile verifies; warmed keys do not verify unsigned UAs`, async () => {
+    const { fetcher } = network();
+    const verifier = verifierWith({ registry: [entry(identity)], fetcher });
+    const result = await verifier.verify(
+      request(
+        JSON.stringify(identity),
+        labelled({ label: 'sig1', identity, includeMethod: false, expires: clock + 300 }),
+      ),
+    );
+    assert.equal(result.verification, 'signature_valid');
+    assert.equal(result.verified.operator, name);
+    assert.equal(result.agent_purpose, purpose);
+    for (const token of entry(identity).extraUaTokens) {
+      const unsigned = await verifier.verify({
+        method: 'GET',
+        host: 'shop.example',
+        headers: { 'user-agent': token + '/1.0' },
+      });
+      assert.equal(unsigned.verification, 'no_signature');
+      assert.equal(unsigned.verified, undefined);
+      assert.equal(unsigned.agent_purpose, 'unknown');
+      assert.equal(visitorLabels({ verdict: unsigned }).vv_type, 'crawler_unverified');
+    }
+    verifier.close();
   });
 }
 
@@ -681,7 +718,7 @@ test('purpose mappings cannot declare intermediary or conflict with its flag', (
   }
 });
 
-test('blocking provisional Muse leaves eleven of twelve directories loaded and a failed refresh', async () => {
+test('blocking provisional Muse leaves thirteen of fourteen directories loaded and a failed refresh', async () => {
   let failMuse;
   const blocked = new Promise((_, reject) => {
     failMuse = reject;
@@ -694,7 +731,7 @@ test('blocking provisional Muse leaves eleven of twelve directories loaded and a
   });
   const warming = verifier.warm();
   await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual(verifier.status().directories, { loaded: 11, total: 12 });
+  assert.deepEqual(verifier.status().directories, { loaded: 13, total: 14 });
   failMuse(new Error('egress blocked'));
   const result = await warming;
   assert.deepEqual(result.failed, [entry('https://muse.ai').directoryUrl]);

@@ -142,6 +142,13 @@ export const tokenClassPolicies: Readonly<Record<string, Readonly<Record<string,
   timpi: {
     Timpibot: 'crawler',
   },
+  metricsmine: {
+    metricsmine: 'crawler',
+  },
+  scanmyseo: {
+    ScanMySEO: 'crawler',
+    'ScanMySEO-Preview': 'fetcher',
+  },
 };
 
 /** Flat default map of documented UA tokens to their product class. */
