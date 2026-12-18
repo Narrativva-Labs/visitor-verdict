@@ -276,9 +276,9 @@ suffix mismatch, or forward ENODATA/ENOTFOUND, yields
 
 ## Upgrade to 0.6.x
 
-The default registry has twelve WBA directories (nine in 0.6.1), plus two Poppy documents when enabled (14 warm targets). Permit outbound HTTPS on port 443 to these exact hosts as needed by the default registry:
+The default registry has fourteen WBA directories (nine in 0.6.1), plus two Poppy documents when enabled (16 warm targets). Permit outbound HTTPS on port 443 to these exact hosts as needed by the default registry:
 
-`agent.bot.goog`, `api.manus.im`, `app.keenable.ai`, `assistbot.duckduckgo.com`, `chatgpt.com`, `check-bot.middle.network`, `claude.com`, `cloudsurf.shopify.io`, `developers.google.com`, `duckduckgo.com`, `index.commoncrawl.org`, `mistral.ai`, `muse.ai`, `openai.com`, `search.developer.apple.com`, `search.seznam.cz`, `searchadvisor.naver.com`, `sofya.co`, `user-bot.middle.network`, `web-bot-auth.cloudflare-browser-rendering-085.workers.dev`, `www.bing.com`, `www.browserbase.com`, `www.kernel.sh`, `www.kimi.ai`, `www.meta.com`, `www.perplexity.ai`.
+`agent.bot.goog`, `api.manus.im`, `app.keenable.ai`, `app.metricsmine.com`, `assistbot.duckduckgo.com`, `chatgpt.com`, `check-bot.middle.network`, `claude.com`, `cloudsurf.shopify.io`, `developers.google.com`, `duckduckgo.com`, `index.commoncrawl.org`, `mistral.ai`, `muse.ai`, `openai.com`, `search.developer.apple.com`, `search.seznam.cz`, `searchadvisor.naver.com`, `sofya.co`, `user-bot.middle.network`, `web-bot-auth.cloudflare-browser-rendering-085.workers.dev`, `www.bing.com`, `www.browserbase.com`, `www.kernel.sh`, `www.kimi.ai`, `www.meta.com`, `www.perplexity.ai`, `www.scanmyseo.com`.
 
 Poppy uses only the pinned `muse.ai` metadata and JWKS URLs. DNS egress to the configured resolver is needed only when reverse DNS is enabled. Blocked sources produce incomplete evidence; traffic remains labelled and forwarded. Muse attribution remains provisional and may be omitted from a custom registry.
 
@@ -376,6 +376,21 @@ published description; `observed` records captures or credible bot directories;
 Evidence is descriptive metadata, independent of `verifiedByCapture`, and never
 bypasses signature, IP or forward-confirmed DNS verification. Custom registries may
 omit it. Different facts about one operator can have different levels.
+
+The [metricsmine operator guide](https://www.metricsmine.com/bot) documents
+`metricsmine/1.0` and signing identity `https://app.metricsmine.com`. The
+[ScanMySEO operator guide](https://www.scanmyseo.com/cozmo-bot) documents
+`ScanMySEO/1.0` (Cozmo audit crawler), `ScanMySEO-Preview/1.0` (staff preview fetcher)
+and signing identity `https://www.scanmyseo.com`. Both public Ed25519 directories
+were retrieved on 2026-12-18; evidence is `documented`, with no local signed-request
+capture. These server-only tokens produce `crawler_unverified` without proof.
+ScanMySEO's HTTP client signs requests; its renderer and preview fetcher do not.
+Some browser rechecks omit its UA token; the audit header is not a detection rule.
+Valid signatures from either operator have crawler purpose and produce
+`crawler_verified`. metricsmine shares one signing identity across requested
+analyses and scheduled crawls; both are SEO-tool fetches, not an interactive
+agent, so a signature never moves its traffic into `agent_verified`. Neither
+entry adds IP/DNS verification or browser probes.
 
 `SunriseTranscriptionReach` is a server-only observed UA claim, based on a
 [first-hand report in ai-robots-txt](https://github.com/ai-robots-txt/ai.robots.txt/commit/c38190b10c2f25ccdd6a2fff1002fdd420e0798d)
@@ -511,9 +526,9 @@ cacheOnly mode (asynchronously). During rotation, verification is `none` with
 `agent_unverified` rather than `bot_spoofed`. There is no `unavailable` vv_type.
 This is missing verification evidence, never proof of spoofing.
 
-The default registry now has **twelve directories** (nine in 0.6.1). Add outbound
+The default registry now has **fourteen directories** (nine in 0.6.1). Add outbound
 HTTPS access to the exact registry hosts in the egress allowlist above; a blocked directory can leave health at
-11/12 with a failed refresh. No hit is held or excluded. The 0.4.1 5/6 examples above
+13/14 with a failed refresh. No hit is held or excluded. The 0.4.1 5/6 examples above
 are historical. Tests cover exact registry endpoints, generated valid, wrong-key,
 unknown-key, expired and replayed requests for each signer, direct-signature
 precedence, unsigned claims and all live directory proofs at capture time.
