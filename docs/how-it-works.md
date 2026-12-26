@@ -119,7 +119,7 @@ Activity listeners use window capture, falling back to document capture if windo
 
 WebMCP is recorded independently of classification. At active document start the detector samples `window.toolManager`, `document.modelContext` and legacy `navigator.modelContext` once, tolerating blocked getters independently. A truthy API value yields `capable`; capability alone never means an agent. It does not enumerate or register tools, call their APIs, or read tool names, arguments, results or page content.
 
-Event instances with strictly trusted (`isTrusted === true`) `toolactivated` and
+Legacy event instances with strictly trusted (`isTrusted === true`) `toolactivated` and
 `toolcancel` flags yield `used`, an observed lifecycle event. When the API is present at startup, capture listeners watch
 window, document, start-time window.toolManager, document.modelContext and navigator.modelContext native
 EventTargets. Repeated delivery of the same event is counted once. Missing/false
@@ -135,8 +135,14 @@ Observation starts before the initial publication, continues after final, and st
 Evidence is experimental: WebMCP targets/events are evolving and synthetic tests do not validate browser release coverage. Page-authored events cannot normally set `isTrusted`, but same-realm API replacement remains possible. Sources: [Chrome guide](https://developer.chrome.com/docs/ai/webmcp), [W3C community proposal](https://github.com/webmachinelearning/webmcp), Clarity [presence PR #1150](https://github.com/microsoft/clarity/pull/1150) and [usage PR #1166](https://github.com/microsoft/clarity/pull/1166).
 
 The [ToolManager draft change](https://github.com/webmachinelearning/webmcp/commit/fe892a911b288eec5dd3248d584de62117f08522)
-moves `toolactivated` and `toolcancel` to `window.toolManager`. Compatibility is based
-on that source and synthetic contracts; browser release coverage remains unknown.
+moved `toolactivated` and `toolcancel` to `window.toolManager`. The later
+[ToolSource draft](https://github.com/webmachinelearning/webmcp/commit/5fe921c531e5d01deedb5dce3f96b3c142ba3c0c)
+replaces `ModelContext`, and the [lifecycle-event removal](https://github.com/webmachinelearning/webmcp/commit/53f1886d1db22d216d321117b4fd3f611ffa554a)
+removes those events and ToolManager's EventTarget inheritance. Existing legacy
+listeners remain for compatibility. A non-EventTarget `window.toolManager` still
+yields `capable`; its usage cannot be counted through the removed events. A zero
+count does not establish non-use. Evidence is source review and synthetic contracts;
+browser release coverage remains unknown.
 
 ### Configuration and output
 

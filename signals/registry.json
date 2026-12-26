@@ -1,6 +1,6 @@
 {
   "$schema": "./registry.schema.json",
-  "registryVersion": "1.7.1",
+  "registryVersion": "1.7.2",
   "detectorVersion": "1.7.1",
   "description": "Versioned evidence catalogue, not runtime configuration. validated is scoped to the listed verification, not population accuracy. Code status governs emission; token/element status describes product evidence. Retired legacy UA literals can remain compatible with an active output code when retirementReason explicitly records this. Unknown version ranges must stay explicit. Consent replay is publication metadata only: one late analytics_storage grant update can replay the latest result as final with traffic_replay=consent; no scoring signal or persisted consent state.",
   "signals": [
@@ -1615,18 +1615,20 @@
       "weight": 0,
       "hardness": "informational",
       "status": "experimental",
-      "lastChecked": "2026-12-15",
+      "lastChecked": "2026-12-26",
       "sources": [
         "https://developer.chrome.com/docs/ai/webmcp",
         "https://github.com/webmachinelearning/webmcp",
         "https://github.com/microsoft/clarity/pull/1150",
         "https://github.com/microsoft/clarity/pull/1166",
-        "https://github.com/webmachinelearning/webmcp/commit/fe892a911b288eec5dd3248d584de62117f08522"
+        "https://github.com/webmachinelearning/webmcp/commit/fe892a911b288eec5dd3248d584de62117f08522",
+        "https://github.com/webmachinelearning/webmcp/commit/5fe921c531e5d01deedb5dce3f96b3c142ba3c0c",
+        "https://github.com/webmachinelearning/webmcp/commit/53f1886d1db22d216d321117b4fd3f611ffa554a"
       ],
       "verification": [
         {
           "product": "WebMCP",
-          "versions": "Evolving proposal; browser release range not established. Legacy navigator/window and current document targets covered by synthetic contracts only.",
+          "versions": "Historical modelContext surfaces; browser release range not established. Synthetic contracts only.",
           "result": "Documentation/source review and synthetic contracts; no live browser integration validation. No class, score, debug-code or storage effect.",
           "kind": "code-review",
           "source": "https://github.com/webmachinelearning/webmcp"
@@ -1634,14 +1636,22 @@
         {
           "product": "WebMCP ToolManager",
           "versions": "Draft commit fe892a911b288eec5dd3248d584de62117f08522; browser release range unknown. Synthetic contracts only.",
-          "result": "Source review confirms window.toolManager is an EventTarget receiving toolactivated/toolcancel. Synthetic contracts cover startup sampling, trusted-event guards, bounds, cleanup and BFCache restoration. No live browser integration validation or classification, score, debug-code or storage effect.",
+          "result": "Historical source review confirms window.toolManager is an EventTarget receiving toolactivated/toolcancel. Synthetic contracts cover startup sampling, trusted-event guards, bounds, cleanup and BFCache restoration. No live browser integration validation or classification, score, debug-code or storage effect.",
           "kind": "code-review",
           "source": "https://github.com/webmachinelearning/webmcp/commit/fe892a911b288eec5dd3248d584de62117f08522"
+        },
+        {
+          "product": "WebMCP draft without lifecycle events",
+          "versions": "Draft commits 5fe921c531e5d01deedb5dce3f96b3c142ba3c0c and 53f1886d1db22d216d321117b4fd3f611ffa554a; browser release range unknown.",
+          "result": "ToolSource replaces ModelContext; ToolManager loses toolactivated/toolcancel and EventTarget inheritance. Existing window.toolManager presence still yields capable. Legacy event observation is retained; capable with count zero does not establish non-use. Source review only, no live browser validation.",
+          "kind": "code-review",
+          "source": "https://github.com/webmachinelearning/webmcp/commit/53f1886d1db22d216d321117b4fd3f611ffa554a"
         }
       ],
       "falsePositives": [
         "API exposure is browser capability, not agent activity. Same-realm scripts can replace APIs; trusted lifecycle events do not establish identity or intent.",
-        "The ToolManager draft also permits tool execution by other documents; trusted lifecycle events do not prove browser-agent activity."
+        "The ToolManager draft also permits tool execution by other documents; trusted lifecycle events do not prove browser-agent activity.",
+        "Newer drafts omit the observed lifecycle events; capable with a zero count is not evidence that no tools were used."
       ]
     },
     {
@@ -1649,22 +1659,24 @@
       "kind": "information",
       "code": "MU",
       "family": "declaration",
-      "check": "Explicitly trusted toolactivated/toolcancel on start-time window.toolManager, document.modelContext or legacy navigator.modelContext native EventTargets, with document/window capture fallbacks when capable. Count lifecycle events per document, saturating at 255; used records activation or cancellation, not successful completion, browser-agent activity or operator identity.",
+      "check": "Legacy compatibility: Explicitly trusted toolactivated/toolcancel on start-time window.toolManager, document.modelContext or legacy navigator.modelContext native EventTargets, with document/window capture fallbacks when capable. Count lifecycle events per document, saturating at 255; used records activation or cancellation, not successful completion, browser-agent activity or operator identity.",
       "weight": 0,
       "hardness": "informational",
       "status": "experimental",
-      "lastChecked": "2026-12-15",
+      "lastChecked": "2026-12-26",
       "sources": [
         "https://developer.chrome.com/docs/ai/webmcp",
         "https://github.com/webmachinelearning/webmcp",
         "https://github.com/microsoft/clarity/pull/1150",
         "https://github.com/microsoft/clarity/pull/1166",
-        "https://github.com/webmachinelearning/webmcp/commit/fe892a911b288eec5dd3248d584de62117f08522"
+        "https://github.com/webmachinelearning/webmcp/commit/fe892a911b288eec5dd3248d584de62117f08522",
+        "https://github.com/webmachinelearning/webmcp/commit/5fe921c531e5d01deedb5dce3f96b3c142ba3c0c",
+        "https://github.com/webmachinelearning/webmcp/commit/53f1886d1db22d216d321117b4fd3f611ffa554a"
       ],
       "verification": [
         {
           "product": "WebMCP",
-          "versions": "Evolving proposal; browser release range not established. Legacy navigator/window and current document targets covered by synthetic contracts only.",
+          "versions": "Historical modelContext surfaces; browser release range not established. Synthetic contracts only.",
           "result": "Documentation/source review and synthetic contracts; no live browser integration validation. No class, score, debug-code or storage effect.",
           "kind": "code-review",
           "source": "https://github.com/webmachinelearning/webmcp"
@@ -1672,14 +1684,22 @@
         {
           "product": "WebMCP ToolManager",
           "versions": "Draft commit fe892a911b288eec5dd3248d584de62117f08522; browser release range unknown. Synthetic contracts only.",
-          "result": "Source review confirms window.toolManager is an EventTarget receiving toolactivated/toolcancel. Synthetic contracts cover startup sampling, trusted-event guards, bounds, cleanup and BFCache restoration. No live browser integration validation or classification, score, debug-code or storage effect.",
+          "result": "Historical source review confirms window.toolManager is an EventTarget receiving toolactivated/toolcancel. Synthetic contracts cover startup sampling, trusted-event guards, bounds, cleanup and BFCache restoration. No live browser integration validation or classification, score, debug-code or storage effect.",
           "kind": "code-review",
           "source": "https://github.com/webmachinelearning/webmcp/commit/fe892a911b288eec5dd3248d584de62117f08522"
+        },
+        {
+          "product": "WebMCP draft without lifecycle events",
+          "versions": "Draft commits 5fe921c531e5d01deedb5dce3f96b3c142ba3c0c and 53f1886d1db22d216d321117b4fd3f611ffa554a; browser release range unknown.",
+          "result": "ToolSource replaces ModelContext; ToolManager loses toolactivated/toolcancel and EventTarget inheritance. Existing window.toolManager presence still yields capable. Legacy event observation is retained; capable with count zero does not establish non-use. Source review only, no live browser validation.",
+          "kind": "code-review",
+          "source": "https://github.com/webmachinelearning/webmcp/commit/53f1886d1db22d216d321117b4fd3f611ffa554a"
         }
       ],
       "falsePositives": [
         "API exposure is browser capability, not agent activity. Same-realm scripts can replace APIs; trusted lifecycle events do not establish identity or intent.",
-        "The ToolManager draft also permits tool execution by other documents; trusted lifecycle events do not prove browser-agent activity."
+        "The ToolManager draft also permits tool execution by other documents; trusted lifecycle events do not prove browser-agent activity.",
+        "Newer drafts omit the observed lifecycle events; capable with a zero count is not evidence that no tools were used."
       ]
     },
     {
