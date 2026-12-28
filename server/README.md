@@ -1,4 +1,4 @@
-# Visitor Verdict server verifier (0.8.2)
+# Visitor Verdict server verifier (0.9.2)
 
 An internal TypeScript package in the public MIT Visitor Verdict repository. Node 22+, ESM. Its purpose is analytics and conversion hygiene. It labels traffic using operator evidence, never humanity, consent, purchase approval or application authorization. The library does not itself withhold anything; conversion policy belongs to the integrator.
 
@@ -13,7 +13,7 @@ npm run format:check
 npm run tokens # regenerate only when browser defaults change
 ```
 
-The package is marked `private: true` to prevent accidental npm publication. `files` includes the built `dist`, documentation and licence; `prepare` builds it when packaging. npm cannot install a git dependency directly from this repository’s server/ subfolder. From a checkout, run `npm pack` inside server/, then install the resulting tarball in the consuming application (`npm install /path/to/visitor-verdict-server-0.8.2.tgz`). Do not point npm at the repository root and expect it to select this package. pnpm/yarn subdirectory syntax is a separate package-manager capability; check its version-specific documentation. `server/dist` and node_modules are ignored. CI runs server tests, typechecking and formatting on Node 22 and 24, independently of browser checks.
+The package is marked `private: true` to prevent accidental npm publication. `files` includes the built `dist`, documentation and licence; `prepare` builds it when packaging. npm cannot install a git dependency directly from this repository’s server/ subfolder. From a checkout, run `npm pack` inside server/, then install the resulting tarball in the consuming application (`npm install /path/to/visitor-verdict-server-0.9.2.tgz`). Do not point npm at the repository root and expect it to select this package. pnpm/yarn subdirectory syntax is a separate package-manager capability; check its version-specific documentation. `server/dist` and node_modules are ignored. CI runs server tests, typechecking and formatting on Node 22, 24 and 26, independently of browser checks.
 
 Dependencies are pinned: runtime **structured-headers 2.1.1 (MIT)** for SF parsing/serialization; dev TypeScript 5.6.3, Node declarations 22.20.1 and Prettier 3.3.3. Crypto uses only `node:crypto`; CIDR matching uses `node:net.BlockList`. A linear lexical guard checks duplicates, base64 alphabet (accepting omitted padding and nonzero pad bits per RFC 8941 §4.2.7), and integer timestamp types before the SF parser can lose that information. UA token regexes are compiled once per verifier from generated browser defaults plus registry `extraUaTokens`. The drift test keeps the generated browser list unchanged and checks it remains a subset; bingbot is explicitly server-only. No DOM lib is required. The test suite also compiles a public API consumer against Node 22 declarations without DOM or skipLibCheck.
 
@@ -161,7 +161,7 @@ After a document's soft TTL (`max-age` minus `Age`, 300 seconds for no-store, bo
 
 ## Server-side GTM
 
-The server-side GTM variable template is in development. It uses IP rules and browser signals without cryptographic verification, and loads [pinned jsDelivr rules (`sgtm-rules-v1.1.1`)](https://cdn.jsdelivr.net/gh/Narrativva-Labs/visitor-verdict@sgtm-rules-v1.1.1/dist/sgtm-rules.json). The Node verifier and optional Poppy verifier are separate. See [labelling guidance](../docs/conversion-guidance.md#server-side-gtm-labelling-only) and [passive ad-platform recipes](../docs/ad-platform-recipes.md).
+The server-side GTM variable template is in development. It uses IP rules and browser signals without cryptographic verification, and loads [pinned jsDelivr rules (`sgtm-rules-v1.1.2`)](https://cdn.jsdelivr.net/gh/Narrativva-Labs/visitor-verdict@sgtm-rules-v1.1.2/dist/sgtm-rules.json). The Node verifier and optional Poppy verifier are separate. See [labelling guidance](../docs/conversion-guidance.md#server-side-gtm-labelling-only) and [passive ad-platform recipes](../docs/ad-platform-recipes.md).
 
 ## Verdicts and analytics
 
@@ -586,8 +586,8 @@ Cache-only mutable-kid mismatches trigger one background refresh under the exist
 single-flight and 60-second cooldown and remain indeterminate for the current hit.
 
 Publish a reviewed, complete feed under an immutable public repository tag such as
-`sgtm-rules-v1.1.1`; the companion sGTM template reads
-`https://cdn.jsdelivr.net/gh/Narrativva-Labs/visitor-verdict@sgtm-rules-v1.1.1/dist/sgtm-rules.json`.
+`sgtm-rules-v1.1.2`; the companion sGTM template reads
+`https://cdn.jsdelivr.net/gh/Narrativva-Labs/visitor-verdict@sgtm-rules-v1.1.2/dist/sgtm-rules.json`.
 Pinned rules do not update automatically; operators must publish a new tag and
 marketers must select it to refresh their data. This is a local feed builder, not
 a deployment or publishing command.

@@ -20,7 +20,7 @@ The base suite navigates index → page2 → page3 and stays about 10 seconds on
 
 The extended suite covers readers, keyboard input, rapid navigation, disabled PDF/WebGL, hidden tabs, history/reload, denied storage, UA switching, rested/repeated clicks, worker CSP, duplicate inclusion, frame no-op behaviour, opt-in defaults, one-document carry, voice-like clicks, assistive warp patterns and real Chrome over CDP. Deterministic contracts check signal semantics and lifecycle, including positive-jump TP, weighted/decaying TR, provenance consumption, storage merges, configuration validation, accessibility activity and storage failure. CDP tests start their own empty temporary Chrome profile; they do not attach to your logged-in browser. BotD comparison runs only in the test harness after our result, with monitoring disabled; it is not ground truth or a runtime dependency.
 
-Current v1.6.0 minified bundle: **28,763 bytes**, measured from `dist/visitor-verdict.min.js` on 2026-12-04; latency figures below remain historical.
+Current v1.7.1 minified bundle: **29,897 bytes**, measured from `dist/visitor-verdict.min.js` on 2026-12-28; latency figures below remain historical.
 
 ## Historical v1.2.0–v1.4.1 status and build size
 

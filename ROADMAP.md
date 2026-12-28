@@ -19,6 +19,9 @@ Goal: mark the obvious automation that GA4's built-in bot filtering lets through
 - [x] Versioned signal registry: for each marker or token its source, version range, date last checked and status (experimental / validated / retired), so signals that agents stop emitting are retired instead of silently missing
 - [ ] More agent UI markers only with a public source and a version (candidate: Genspark `#genspark-float-bar`, reported by a third party), first as evidence without changing the class
 - [x] v1.3.0: WebMCP informational fields (`traffic_webmcp`: `none` | `capable` | `used`, and `traffic_webmcp_count`, capped at 255 per document for trusted `toolactivated`/`toolcancel` events); capability alone never labels a visitor; observed/page-forgeable, GA4 undercounts invocations after final
+- [x] v1.5.0: one replay of the final result after a late analytics consent grant (`traffic_replay: 'consent'`); experimental automation-window signal (`AW`)
+- [x] v1.6.0: observed agent-driven input signals (`CP`, `KT`, `TG`) and one late human → suspicious final (`traffic_replay: 'late'`)
+- [x] v1.7.1: probabilistic Meta Muse profile (`MS`, `suspicious` with `meta` / `fingerprint`), available in the initial phase
 - [ ] Lightweight field validation, 2–4 weeks on a few live sites (in progress since 2026-11-19): share of clear automation per site, coverage, no converting or engaged sessions labelled as clear automation, small panel of real people and devices
 - [ ] Publish the results, including what is missed
 - [ ] Next major version of the browser detector: the GTM tag also sends `vv_type` (only values derivable without a server: `human`, `pending`, `bot_automation`, `bot_suspicious`, `agent_unverified`) and `traffic_class` is phased out after a deprecation period — after the Phase 1 field test.
@@ -27,7 +30,7 @@ Goal: mark the obvious automation that GA4's built-in bot filtering lets through
 
 ## Phase 2 — Recognise and measure AI agents on the server (in development)
 
-The Node verifier lives in [`server/`](server/README.md) (`visitor-verdict-server` 0.6.1, unpublished). A [server-side GTM variable template](docs/conversion-guidance.md#server-side-gtm-labelling-only) is in development: it uses IP rules and browser signals without cryptographic verification, with the jsDelivr rules feed pinned to `sgtm-rules-v1.1.1`.
+The Node verifier lives in [`server/`](server/README.md) (`visitor-verdict-server` 0.9.2, unpublished). A [server-side GTM variable template](docs/conversion-guidance.md#server-side-gtm-labelling-only) is in development: it uses IP rules and browser signals without cryptographic verification, with the jsDelivr rules feed pinned to `sgtm-rules-v1.1.2`.
 
 Goal: recognise and measure AI agents, verified crawlers and verified automation platforms, keep their conversions and label them. Conversion routing is not implemented; any routing would use how the conversion itself is verified (paid order, confirmed lead). See the [conversion guidance](docs/conversion-guidance.md).
 
@@ -43,7 +46,8 @@ Goal: recognise and measure AI agents, verified crawlers and verified automation
 - [ ] Longer field test on live sites
 - [ ] Measure on live sites how many bot and agent conversions reach ad platforms (GA4 → Google Ads import, Conversions API), before any conversion routing
 - [x] B9: [passive ad-platform reporting recipes](docs/ad-platform-recipes.md) for Meta Pixel / sGTM CAPI and Google Ads custom variables; the stape-io Facebook Conversion API parameter mapping was checked in a real sGTM container. Consent follows the site; labels never drive optimization, exclusions or bidding changes.
-- [ ] Merge to `main` and release after Phase 1 meets its exit criterion
+- [x] Merge to `main` (2026-11-23)
+- [ ] Release the server package after Phase 1 meets its exit criterion
 
 ## Later (ideas, not commitments)
 

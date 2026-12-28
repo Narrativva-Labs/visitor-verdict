@@ -46,11 +46,11 @@ For practical Meta and Google Ads setup, use the [passive reporting recipes](ad-
 
 ## Server-side verification
 
-Server-side verification of signed agents (Web Bot Auth / HTTP Message Signatures, published IP ranges, and optional Poppy 1.0) is provided by the [Node server library](../server/README.md) (v0.8.2), with [Vanilla Server-Side](https://github.com/Narrativva-Labs/vanilla-server-side) as its first collector integration. The sGTM template combines IP/browser evidence with signature evidence from its verification service; the service performs cryptography and the template derives the type. It follows the same rule: it adds labels (`agent_verified`, `agent_unverified`, `crawler_verified`, `crawler_unverified`, `automation_verified`, `bot_automation`, `bot_spoofed`, `bot_suspicious`, `human`, `unclassified`), it withholds nothing, and any label forwarded to ad platforms in sGTM is strictly a passive reporting parameter.
+Server-side verification of signed agents (Web Bot Auth / HTTP Message Signatures, published IP ranges, and optional Poppy 1.0) is provided by the [Node server library](../server/README.md) (v0.9.2), with [Vanilla Server-Side](https://github.com/Narrativva-Labs/vanilla-server-side) as its first collector integration. The sGTM template combines IP/browser evidence with signature evidence from its verification service; the service performs cryptography and the template derives the type. It follows the same rule: it adds labels (`agent_verified`, `agent_unverified`, `crawler_verified`, `crawler_unverified`, `automation_verified`, `bot_automation`, `bot_spoofed`, `bot_suspicious`, `human`, `unclassified`), it withholds nothing, and any label forwarded to ad platforms in sGTM is strictly a passive reporting parameter.
 
 `agent_verified` confirms identity, not customer intent: `purpose=user_directed` enters the server SQL `agent_user` group, while unknown or missing purpose enters `agent_verified_unknown_purpose` (including verified Poppy identities). IP-verified user-directed fetchers (`ChatGPT-User`, `Claude-User`, `Perplexity-User`, `MistralAI-User`, `Kimi-User`, Google fetchers) emit `crawler_verified` while retaining `user_directed` in `vv_detail` segment 3. Server library 0.8.0 emits `automation_verified`, `crawler_unverified` and `unclassified` (replacing `pending`); SQL also accepts legacy `pending` and older `agent_verified` + `purpose=intermediary`. Browser echo `server_signature`/`server_ip` does not encode purpose, so browser-only reporting cannot make this distinction; use the collector’s `vv_detail` with Query B/B2.
 
-### Server labels (library 0.8.2)
+### Server labels (library 0.9.2)
 
 | `vv_type` | Meaning | Suggested collector rank |
 |---|---|---|

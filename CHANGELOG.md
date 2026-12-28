@@ -1,8 +1,15 @@
 # Changelog
 
-## 1.7.1 — 2026-12-16
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [1.7.1] — 2026-12-16
 
 - Fix M13 field results where page_view was labelled human before the asynchronous Muse profile completed. Only MS pre-filter matches defer initial until settlement or `min(300 ms, idleMs)`; accepted ARM evidence can now publish initial as suspicious with probabilistic `meta` / `fingerprint`. Flush pending initial before hiding, BFCache restore or another publication (input, fresh `pageshow` and live consent do not end the wait), preserve the final 1500 ms acceptance window, and keep non-matching browsers synchronous.
+- Update the unpublished server library on `main` to [0.9.1 and 0.9.2](server/CHANGELOG.md) (optional Poppy audience, `www.meta.com` Web Bot Auth identity, Poppy `iat` tolerance). The detector does not depend on it.
+- Documentation: correct the minified size (29,897 bytes), current version references and the privacy note on consent observation for `replayOnConsent`.
 
 ## 1.7.0 — 2026-12-16
 
@@ -41,7 +48,7 @@
 - Retain negative decisions in memory with background refresh after ten minutes, bounded by hard cache expiry. Verified identity wins; mismatch precedes browser automation and claims. Trusted mismatch is bot_spoofed (collector rank 4.5), otherwise agent_unverified.
 - Cover opt-out, signatures, IP trust, operator union, missing and stale feeds; document analytics vocabulary and deployment assumptions.
 
-## 1.5.0 — 2026-11-23
+## [1.5.0] — 2026-11-23
 
 - B8 round 2: cancel replay on a later denied command in the batch, release reservations after failed consumer/replay pushes, cover late agent updates after replay and cross-layer consent, and check Document PiP through its guarded opener.
 - B8 review: require missing WebGL for direct AW; exclude minimal-ui, picture-in-picture and Document PiP. Keep denied plus Chromium-only brands as ordinary scoring when WebGL works.
@@ -53,13 +60,7 @@
 - Replay the latest final result once on a late analytics consent grant (`traffic_replay: 'consent'`); configurable with `replayOnConsent` (default true). Observe configured/default data layers and gtag Arguments without storing consent or renewing session carry. Maximum four publications per document.
 - Add GTM DLV ID 18 and GA4 event mapping for `traffic_replay`; keep the final trigger and Once per event. Rebuild ES5 dist, SRI and pinned README snippet.
 
-
-All notable changes to this project will be documented in this file.
-
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
-and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
-
-## 1.4.1
+## [1.4.1] — 2026-11-23
 
 - Second review: reject hidden/tiny UC controls; accept hyphenated server operators and rdns_match verification; repair signal evidence, UC/BT regression coverage, paired-key fuzzing and payload/size documentation.
 
@@ -70,7 +71,7 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - Update signal registry, generated catalogue, distribution, SRI and README v1.4.1 pin (21,168 bytes minified).
 - Reconcile reporting documentation with detector 1.4.1 and server library 0.6.1; use USD revenue throughout SQL, preserve infrastructure priority for current/legacy labels, separate verified unknown-purpose agents, and deduplicate transaction metrics consistently.
 
-## 1.4.0 — 2026-11-23
+## [1.4.0] — 2026-11-23
 
 - Add experimental observed Claude in Chrome 1.0.107 host declaration (DH), with `anthropic` operator and `dom_host` claim; preserve precedence, late agent phase and one-document carry.
 - Add desktop Chromium, closed/absent shadow, 250 ms settling and page-CSS guards for DH; carry evidence claim with CD and map it to GA4 (DLV 17).
@@ -168,6 +169,10 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - GA4 events sent before classification cannot be backfilled. Automatic-event/shared-settings and last-observed user-property semantics require care; pre-consent classifications must not feed advertising platforms.
 - The detector exceeds the original 5 KB minified target. ES5 syntax does not imply legacy-browser support.
 
+[1.7.1]: https://github.com/Narrativva-Labs/visitor-verdict/releases/tag/v1.7.1
+[1.5.0]: https://github.com/Narrativva-Labs/visitor-verdict/tree/v1.5.0
+[1.4.1]: https://github.com/Narrativva-Labs/visitor-verdict/tree/v1.4.1
+[1.4.0]: https://github.com/Narrativva-Labs/visitor-verdict/tree/v1.4.0
 [1.1.0]: https://github.com/Narrativva-Labs/visitor-verdict/releases/tag/v1.1.0
 [1.0.1]: https://github.com/Narrativva-Labs/visitor-verdict/releases/tag/v1.0.1
 [1.0.0]: https://github.com/Narrativva-Labs/visitor-verdict/releases/tag/v1.0.0

@@ -180,7 +180,7 @@ Both identity keys are own properties even when undefined; consumers must test t
   traffic_class: 'human', // human | suspicious | automated | declared_agent
   traffic_phase: 'initial', // initial | agent | final
   traffic_score: 0,
-  traffic_version: '1.6.0',
+  traffic_version: '1.7.1',
   traffic_agent_claim: undefined, // declaration evidence when applicable; explicitly cleared otherwise
   traffic_webmcp: 'none', // none | capable | used; informational only
   traffic_webmcp_count: 0, // trusted lifecycle events, capped at 255
