@@ -27,7 +27,7 @@ try {
       document.body.appendChild(node);
       if (variant === 'stripped') setTimeout(() => node.removeAttribute('data-test'), 0);
     }, variant);
-    await page.waitForTimeout(50);
+    await page.waitForTimeout(700); // DH confirms a host only after at least 250 ms
     const state = await page.evaluate(() => window.__visitorVerdict);
     assert.equal(state.class, ['host', 'stripped'].includes(variant) ? 'declared_agent' : 'human', variant);
     if (state.class === 'declared_agent') { assert.equal(state.agent, 'anthropic'); assert.equal(state.claim, 'dom_host'); }
