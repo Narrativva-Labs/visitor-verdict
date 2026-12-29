@@ -42,7 +42,7 @@ Weights below are the implemented defaults. Missing or blocked optional APIs are
 | `BT` | Three trusted non-composing insertText events on the same control paired with trusted keydown timestamps spanning positive time up to 5 ms; repeat/modifier/invalid-clock/reset guards apply | 2 / interaction |
 | `UC` | Untrusted enabled/writable SELECT/checkbox/radio change after earlier trusted page input >2000 ms ago; visible rect wider/taller than 1 px required | 2 / interaction |
 | `DM` | Agent UI marker: element with an exact ID at its expected parent (`codex-agent-overlay-root` as a child of the root element → `openai`; `claude-agent-glow-border` or `claude-phantom-cursor` as a child of `body` → `anthropic`, older Claude in Chrome versions only). Checked at start, then watched until found | 100 / declared; sets `traffic_agent` (with `declared_agent` only) |
-| `G0` | Both dimensions zero for screen, viewport or outer size; only visible, focused, top-level; rechecked final | 1 / geometry |
+| `G0` | Both dimensions zero for screen, viewport or outer size; only visible, focused, top-level; final only, because Chrome reports a 0x0 outer window before the first frame | 1 / geometry |
 | `GS` | 800×600 screen or 1280×720 screen equal to viewport | 1 / geometry |
 | `LA` | Empty/missing languages AND no language/userLanguage/browserLanguage/systemLanguage fallback | 1 / language |
 | `PL` | Desktop Chromium-compatible empty plugins; excludes mobile/touch iPad, known WebView/in-app UA, pdfViewerEnabled false | 1 / plugins |
@@ -186,7 +186,7 @@ Both identity keys are own properties even when undefined; consumers must test t
   traffic_class: 'human', // human | suspicious | automated | declared_agent
   traffic_phase: 'initial', // initial | agent | final
   traffic_score: 0,
-  traffic_version: '1.7.1',
+  traffic_version: '1.7.2',
   traffic_agent_claim: undefined, // declaration evidence when applicable; explicitly cleared otherwise
   traffic_webmcp: 'none', // none | capable | used; informational only
   traffic_webmcp_count: 0, // trusted lifecycle events, capped at 255

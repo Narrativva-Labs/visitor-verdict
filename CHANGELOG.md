@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.2] — 2026-12-29
+
+- Run faster at load: stop reading `innerWidth`/`innerHeight` on the first pass unless the free screen and outer values can already lead to a finding. Those reads forced a synchronous layout of the whole page and took most of the script's run time. See [measurements](docs/benchmark.md#v172-execution-time-and-human-controls-2026-12-29-macos).
+- Fix `G0` for ordinary visitors: Chrome reports a 0x0 outer window until the first frame, so an early script (inline, or before first paint) added one point to every visit. With no WebGL and three quick page views followed by reading, that point was enough to turn a person `suspicious`. Zero dimensions now count only on the final pass.
+- Repeat the experimental `AW` window rule on the final pass when the outer window had no size at start; until now it was silently skipped for early scripts. On Linux desktop Chromium the rule still reads the viewport at start when the outer window already has a size.
+
 ## [1.7.1] — 2026-12-16
 
 - Fix M13 field results where page_view was labelled human before the asynchronous Muse profile completed. Only MS pre-filter matches defer initial until settlement or `min(300 ms, idleMs)`; accepted ARM evidence can now publish initial as suspicious with probabilistic `meta` / `fingerprint`. Flush pending initial before hiding, BFCache restore or another publication (input, fresh `pageshow` and live consent do not end the wait), preserve the final 1500 ms acceptance window, and keep non-matching browsers synchronous.
@@ -169,6 +175,7 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - GA4 events sent before classification cannot be backfilled. Automatic-event/shared-settings and last-observed user-property semantics require care; pre-consent classifications must not feed advertising platforms.
 - The detector exceeds the original 5 KB minified target. ES5 syntax does not imply legacy-browser support.
 
+[1.7.2]: https://github.com/Narrativva-Labs/visitor-verdict/releases/tag/v1.7.2
 [1.7.1]: https://github.com/Narrativva-Labs/visitor-verdict/releases/tag/v1.7.1
 [1.5.0]: https://github.com/Narrativva-Labs/visitor-verdict/tree/v1.5.0
 [1.4.1]: https://github.com/Narrativva-Labs/visitor-verdict/tree/v1.4.1

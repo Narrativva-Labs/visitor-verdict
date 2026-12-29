@@ -20,7 +20,35 @@ The base suite navigates index → page2 → page3 and stays about 10 seconds on
 
 The extended suite covers readers, keyboard input, rapid navigation, disabled PDF/WebGL, hidden tabs, history/reload, denied storage, UA switching, rested/repeated clicks, worker CSP, duplicate inclusion, frame no-op behaviour, opt-in defaults, one-document carry, voice-like clicks, assistive warp patterns and real Chrome over CDP. Deterministic contracts check signal semantics and lifecycle, including positive-jump TP, weighted/decaying TR, provenance consumption, storage merges, configuration validation, accessibility activity and storage failure. CDP tests start their own empty temporary Chrome profile; they do not attach to your logged-in browser. BotD comparison runs only in the test harness after our result, with monitoring disabled; it is not ground truth or a runtime dependency.
 
-Current v1.7.1 minified bundle: **29,897 bytes**, measured from `dist/visitor-verdict.min.js` on 2026-12-28; latency figures below remain historical.
+Current v1.7.2 minified bundle: **29,965 bytes** (11,277 gzip, 10,179 Brotli), measured from `dist/visitor-verdict.min.js` on 2026-12-29.
+
+## v1.7.2 execution time and human controls (2026-12-29, macOS)
+
+**Execution time.** Synchronous run of the inline minified script at the end of a page with about 1,200 elements, headless Google Chrome 159, a 1400×860 window on a 1512×982 screen, 40 loads per row, cross-origin isolated timers. One Apple Silicon Mac; throttling is DevTools CPU throttling, not a real phone.
+
+| CPU | Configuration | v1.7.1 median (p90) | v1.7.2 median (p90) |
+|---|---|---|---|
+| 1× | default | 3.2 ms (3.8) | **1.5 ms** (2.7) |
+| 1× | `webgl` + `worker` | 6.1 ms (7.6) | **4.4 ms** (6.5) |
+| 4× | default | 11.6 ms (12.6) | **4.2 ms** (4.9) |
+| 4× | `webgl` + `worker` | 18.3 ms (20.4) | **11.6 ms** (12.9) |
+| 6× | default | 16.9 ms (18.3) | **6.3 ms** (7.6) |
+| 6× | `webgl` + `worker` | 27.3 ms (30.4) | **16.8 ms** (18.7) |
+
+The difference is one forced layout. The browser lays the page out anyway, so total page work falls by less than the table shows; the gain is a shorter blocking task. A window exactly as large as the screen still needs the layout read, because it can match `HW`. With `webgl`, creating the context is now the largest single cost.
+
+**Human controls.** Scripted input with curved pointer movement, off-centre clicks and irregular typing, `webgl` and `worker` on. Most runs cover two pages with input; the behaviour group also has passive runs without input and rapid runs over three to five pages. Every run ended `human` in every phase.
+
+| Group | Runs | Highest score |
+|---|---|---|
+| Popular extensions in Chromium 158, one at a time: 8 password managers, 7 ad and tracker blockers, 15 others (fingerprint defenders, grammar, translation, coupons, dark mode, cookie-banner, keyboard and user-script tools, text expansion) | 30 | 0 |
+| Behaviour: scripted form autofill (immediate, delayed, with synthetic keys), `execCommand` insertion, paste, text expansion at 0 ms, keyboard only, passive reading, rapid browsing, taps, exact-centre clicks, no WebGL, fullscreen, 150 % zoom, small window | 17 | 6 |
+| In-app browser user agents with touch: 8 Android WebView profiles in Chromium, 8 iOS profiles in WebKit | 16 | 2 |
+| Desktop WebKit 27.2 and Firefox 159 (`navigator.webdriver` masked, as both report automation under Playwright) | 2 | 0 |
+
+The score of 6 came from the harshest combination: no WebGL, three pages in about two seconds and no input. It reaches the threshold but not the required corroboration, so it stays `human`. The same run on v1.7.1 scored 7 and ended `suspicious`, because of the `G0` error fixed in v1.7.2.
+
+These controls are scripted, not people. Extensions ran signed out, so real vault autofill and its page overlays were not exercised. In-app profiles reproduce the user agent and touch, not the native app shell. The result supports no population false-positive rate.
 
 ## Historical v1.2.0–v1.4.1 status and build size
 

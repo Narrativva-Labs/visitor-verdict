@@ -1,7 +1,7 @@
 {
   "$schema": "./registry.schema.json",
-  "registryVersion": "1.7.2",
-  "detectorVersion": "1.7.1",
+  "registryVersion": "1.7.3",
+  "detectorVersion": "1.7.2",
   "description": "Versioned evidence catalogue, not runtime configuration. validated is scoped to the listed verification, not population accuracy. Code status governs emission; token/element status describes product evidence. Retired legacy UA literals can remain compatible with an active output code when retirementReason explicitly records this. Unknown version ranges must stay explicit. Consent replay is publication metadata only: one late analytics_storage grant update can replay the latest result as final with traffic_replay=consent; no scoring signal or persisted consent state.",
   "signals": [
     {
@@ -279,7 +279,7 @@
       "kind": "code",
       "code": "G0",
       "family": "environment",
-      "check": "Both dimensions zero in any of screen, inner viewport or outer window; top-level, not hidden and focused; initial and final.",
+      "check": "Both dimensions zero in any of screen, inner viewport or outer window; top-level, not hidden and focused; final only (Chrome reports a 0x0 outer window before the first frame).",
       "weight": 1,
       "hardness": "soft",
       "status": "experimental",

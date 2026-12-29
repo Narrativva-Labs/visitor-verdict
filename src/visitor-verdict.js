@@ -4,7 +4,7 @@
   var own = Object.prototype.hasOwnProperty, tag = Object.prototype.toString;
   // Frames must not probe, publish, or touch this tab's storage.
   if (w.top !== w) { return; }
-  var version = '1.7.1', snapshot, claimed = false, activated = false, duplicate = false, claimListener = false;
+  var version = '1.7.2', snapshot, claimed = false, activated = false, duplicate = false, claimListener = false;
   // Keep the per-document inclusion marker in an event listener's closure.
   // Predefined public globals (even non-configurable ones) cannot claim it.
   function claim(event) {
@@ -425,19 +425,25 @@
         } catch (ignore) {}
       }
     }
-    function geometry() {
+    // innerWidth/innerHeight force a synchronous layout. Before the page has laid
+    // out, that was most of this script's run time, so the first pass reads them
+    // only when the free outer/screen values can still lead to a finding.
+    // Chrome also reports a 0x0 outer window until the first frame, so zero
+    // dimensions are evidence only once the page has settled (last pass).
+    function geometry(lastPass) {
       try {
         if (d.visibilityState === 'hidden' || !d.hasFocus() || w.top !== w) { return; }
-        if ((w.screen.width === 0 && w.screen.height === 0) ||
-            (w.innerWidth === 0 && w.innerHeight === 0) || (w.outerWidth === 0 && w.outerHeight === 0)) {
+        var width = w.screen.width, height = w.screen.height;
+        var screenSized = width > 0 && height > 0 && w.outerWidth === width && w.outerHeight === height;
+        if (lastPass && ((width === 0 && height === 0) || (w.outerWidth === 0 && w.outerHeight === 0) ||
+            (w.innerWidth === 0 && w.innerHeight === 0))) {
           add('G0', 1, 'geometry');
         }
         // F11, kiosk/PWA windows and mobile can share these dimensions. HW is
         // benign geometry evidence: it never bypasses the corroboration gate.
-        if (!mobile && !embedded && d.visibilityState === 'visible' && w.innerWidth > 0 && w.innerHeight > 0 &&
-            w.outerWidth === w.innerWidth && w.outerHeight === w.innerHeight &&
-            w.screen.width === w.innerWidth && w.screen.height === w.innerHeight &&
-            w.screen.availWidth === w.screen.width && w.screen.availHeight === w.screen.height &&
+        if (screenSized && !mobile && !embedded && d.visibilityState === 'visible' &&
+            w.innerWidth === width && w.innerHeight === height &&
+            w.screen.availWidth === width && w.screen.availHeight === height &&
             d.fullscreenElement === null && typeof w.matchMedia === 'function' &&
             w.matchMedia('(display-mode: fullscreen)').matches === false &&
             w.matchMedia('(display-mode: standalone)').matches === false) { add('HW', 2, 'geometry'); }
@@ -459,6 +465,8 @@
         for (var j = 0; j < modes.length; j++) {
           if (w.matchMedia('(display-mode: ' + modes[j] + ')').matches !== false) { return; }
         }
+        // Free values first: an unsized outer window must not force a layout.
+        if (!(w.outerWidth > 0 && w.outerHeight > 0)) { return; }
         var sizes = [w.innerWidth, w.innerHeight, w.outerWidth, w.outerHeight, w.screen.width, w.screen.height];
         for (j = 0; j < sizes.length; j++) {
           if (typeof sizes[j] !== 'number' || !isFinite(sizes[j]) || sizes[j] <= 0) { return; }
@@ -925,6 +933,8 @@
       }
       names = null;
     } catch (ignore) {}
+    var unsized = false;
+    try { unsized = w.outerWidth === 0 && w.outerHeight === 0; } catch (ignore) {}
     playwright(); tools(true); geometry();
     var screen = w.screen || {};
     if ((screen.width === 800 && screen.height === 600) ||
@@ -1096,7 +1106,9 @@
       flushInitial();
       if (done) { return; }
       done = true; cleanup();
-      playwright(); geometry();
+      playwright(); geometry(true);
+      // The window rule needs real outer dimensions; repeat it if they came late.
+      if (unsized) { automationEnvironment(missingGL, swiftShader); ua = ''; brands = null; }
       if (observesInput && !active && elapsed >= config.idleMs) { add('NI', 2, 'interaction'); }
       if (fast) { add('FN', 3, 'navigation'); }
       if (synthetic && !active) { add('SY', 2, 'interaction'); }
@@ -1166,7 +1178,7 @@
       } else {
         initialPending = true; flushInitial();
       }
-      ua = ''; brands = null;
+      if (!unsized) { ua = ''; brands = null; }
       scheduleTools();
       // Check again once watching: a consumer of the initial push may have added a marker.
       startWorker();

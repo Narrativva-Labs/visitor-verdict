@@ -412,7 +412,7 @@ export async function runContracts(detectorSource) {
     // The deliberate DevTools scenario uses the original descriptor unchanged.
     assert.equal(device.userAgent, 'device UA');
   });
-  await test('GTM publication mappings, initial hard wiring, and optional readiness set match container 1.7.1', async () => {
+  await test('GTM publication mappings, initial hard wiring, and optional readiness set match container 1.7.2', async () => {
     const {containerVersion: c} = JSON.parse(await readFile(new URL('../gtm/container-import.json', import.meta.url), 'utf8'));
     for (const object of [c.container, ...c.tag, ...c.trigger, ...c.variable, ...c.folder, ...c.customTemplate]) assert.ok(object.name.startsWith('VV - '), object.name);
     assert.equal(c.tag.length, 2, 'Import creates detector and event tags only');
@@ -632,7 +632,7 @@ export async function runContracts(detectorSource) {
   await test('v1 snapshots are frozen, replaced per publication, and immune to public/data-layer poisoning', () => {
     const f = fixture();
     const initial = f.window.__visitorVerdict;
-    assert.ok(Object.isFrozen(initial)); assert.equal(initial.version, '1.7.1');
+    assert.ok(Object.isFrozen(initial)); assert.equal(initial.version, '1.7.2');
     assert.deepEqual(Object.keys(initial).sort(), ['class', 'phase', 'score', 'version', 'webmcp', 'webmcpCount']);
     const descriptor = Object.getOwnPropertyDescriptor(f.window, '__visitorVerdict');
     assert.equal(descriptor.configurable, false); assert.equal(descriptor.set, undefined);
@@ -649,7 +649,7 @@ export async function runContracts(detectorSource) {
     assert.equal(initial.phase, 'initial'); assert.equal(final.phase, 'final');
     assert.equal(final.class, 'human'); assert.equal(final.score, 3);
     assert.ok(!f.signals.includes('WD'));
-    assert.equal(f.window.dataLayer[1].traffic_version, '1.7.1');
+    assert.equal(f.window.dataLayer[1].traffic_version, '1.7.2');
     vm.runInContext(source, f.context); f.emit('pagehide'); f.advance(8000);
     assert.equal(f.window.dataLayer.length, 2);
   });
@@ -657,7 +657,7 @@ export async function runContracts(detectorSource) {
     for (const value of [{__tcDetector: true, __vvDetector: true, class: 'alien', score: Infinity, phase: 'final'}, {class: 'automated', score: 100}]) {
       const f = fixture({modify: ({window}) => {window.__visitorVerdict = value;}});
       assert.equal(f.window.__visitorVerdict.class, 'human');
-      assert.equal(f.window.dataLayer[0].traffic_version, '1.7.1');
+      assert.equal(f.window.dataLayer[0].traffic_version, '1.7.2');
       vm.runInContext(source, f.context); f.advance(8000); assert.equal(f.window.dataLayer.length, 2);
     }
     for (const descriptor of [{value: {class: 'alien', score: Infinity}}, {get() {return true;}}]) {
@@ -720,17 +720,17 @@ export async function runContracts(detectorSource) {
     const {summarize, paths} = await import('./adversarial/report.mjs');
     const events = paths.flatMap(path => ['initial', 'final'].map(phase => ({path, event: {
       event: 'traffic_class', traffic_class: 'human', traffic_phase: phase, traffic_score: 0,
-      traffic_version: '1.7.1', traffic_signals: []
+      traffic_version: '1.7.2', traffic_signals: []
     }})));
     const report = summarize({events});
     assert.equal(report.status, 'COMPLETE');
-    assert.ok(report.pages.every(p => p.initial.traffic_version === '1.7.1' && p.final.traffic_version === '1.7.1'));
+    assert.ok(report.pages.every(p => p.initial.traffic_version === '1.7.2' && p.final.traffic_version === '1.7.2'));
     delete events[0].event.traffic_version;
     assert.equal(summarize({events}).status, 'ERROR');
   });
   await test('B8 review: adversarial summaries separate one legitimate final replay and reject duplicates', async () => {
     const {summarize, paths} = await import('./adversarial/report.mjs');
-    const event = phase => ({event:'traffic_class',traffic_phase:phase,traffic_class:'human',traffic_score:0,traffic_version:'1.7.1',traffic_signals:[]});
+    const event = phase => ({event:'traffic_class',traffic_phase:phase,traffic_class:'human',traffic_score:0,traffic_version:'1.7.2',traffic_signals:[]});
     const events = paths.flatMap(path => ['initial','final'].map(phase => ({path,event:event(phase)})));
     const replay = {path:paths[0],event:{...event('final'),traffic_replay:'consent'}};
     assert.equal(summarize({events:[...events,replay]}).status,'COMPLETE');
@@ -752,7 +752,7 @@ export async function runContracts(detectorSource) {
     }});
     f.emit('pagehide'); vm.runInContext(source, f.context); f.advance(8000);
     assert.deepEqual(events.map(e => e.traffic_phase), ['initial', 'final']);
-    assert.ok(events.every(e => e.traffic_class === 'human' && Number.isFinite(e.traffic_score) && e.traffic_version === '1.7.1'));
+    assert.ok(events.every(e => e.traffic_class === 'human' && Number.isFinite(e.traffic_score) && e.traffic_version === '1.7.2'));
     assert.equal(f.window.__visitorVerdict.phase, 'final');
   });
   await test('Initial synchronous; final once after 8000 visible ms; idle alone stays human', () => {
@@ -938,14 +938,43 @@ export async function runContracts(detectorSource) {
       window.screen = {width: 800, height: 600}; window.outerWidth = 0; window.outerHeight = 0;
       navigator.languages = []; navigator.plugins.length = 0; navigator.pdfViewerEnabled = false; navigator.hardwareConcurrency = 0;
     }});
-    assert.equal(f.window.__visitorVerdict.score, 2); // geometry 1 + missing WebGL 1
+    assert.equal(f.window.__visitorVerdict.score, 2); // GS 1 + missing WebGL 1
+    assert.ok(!f.signals.includes('G0'), 'Outer 0x0 before the first frame is normal in Chrome');
+    f.advance(8000);
     assert.ok(f.signals.includes('G0'));
+    assert.equal(f.window.__visitorVerdict.score, 4); // geometry stays capped at 1, NI adds 2
     assert.ok(!f.signals.includes('LA'));
     assert.ok(!f.signals.includes('PL'));
     const g = fixture({modify: ({window, document}) => {
       window.outerWidth = window.outerHeight = 0; document.hasFocus = () => false;
     }});
+    g.advance(8000);
     assert.ok(!g.signals.includes('G0'));
+  });
+  await test('Geometry: no layout read at start, late outer size leaves no G0 and still allows AW', () => {
+    let reads = 0;
+    const f = fixture({modify: ({window}) => {
+      window.outerWidth = window.outerHeight = 0;
+      Object.defineProperty(window, 'innerWidth', {get() { reads++; return 1440; }});
+    }});
+    assert.equal(reads, 0, 'innerWidth forces layout and must wait for the final pass');
+    f.window.outerWidth = 1440; f.window.outerHeight = 960;
+    f.advance(8000);
+    assert.ok(reads > 0);
+    assert.ok(!f.signals.includes('G0'));
+    for (const sized of [true, false]) {
+      let viewport = 0;
+      const g = fixture({modify: o => {
+        automationProfile(o); o.window.outerWidth = o.window.outerHeight = 0;
+        Object.defineProperty(o.window, 'innerWidth', {get() { viewport++; return 1363; }});
+      }});
+      assert.equal(viewport, 0, 'AW must not force layout for an unsized outer window');
+      assert.ok(!g.signals.includes('AW'));
+      if (sized) { g.window.outerWidth = 1363; g.window.outerHeight = 936; }
+      g.advance(8000);
+      assert.equal(g.signals.includes('AW'), sized);
+      assert.equal(g.window.__visitorVerdict.class, sized ? 'suspicious' : 'human');
+    }
   });
   function headlessGeometry({window, document}) {
     window.screen = {width: 1366, height: 900, availWidth: 1366, availHeight: 900};
@@ -2707,11 +2736,11 @@ export async function runContracts(detectorSource) {
       assert.deepEqual(phases(f), ['initial', 'agent']);
       const event = f.window.dataLayer[1];
       assert.deepEqual({...event, traffic_signals: undefined}, {event: 'traffic_class', traffic_class: 'declared_agent', traffic_phase: 'agent',
-        traffic_score: 100, traffic_version: '1.7.1', traffic_webmcp: 'none', traffic_webmcp_count: 0, traffic_agent: operator, traffic_agent_claim: 'dom_marker', traffic_signals: undefined});
+        traffic_score: 100, traffic_version: '1.7.2', traffic_webmcp: 'none', traffic_webmcp_count: 0, traffic_agent: operator, traffic_agent_claim: 'dom_marker', traffic_signals: undefined});
       assert.ok(event.traffic_signals.includes('DM'));
       const snapshot = f.window.__visitorVerdict;
       assert.notEqual(snapshot, initial); assert.ok(Object.isFrozen(snapshot));
-      assert.deepEqual({...snapshot}, {class: 'declared_agent', score: 100, phase: 'agent', version: '1.7.1', webmcp: 'none', webmcpCount: 0, agent: operator, claim: 'dom_marker'});
+      assert.deepEqual({...snapshot}, {class: 'declared_agent', score: 100, phase: 'agent', version: '1.7.2', webmcp: 'none', webmcpCount: 0, agent: operator, claim: 'dom_marker'});
       assert.equal(initial.class, 'human', 'Earlier snapshot keeps its values');
       assert.equal(dom.active, 0, 'Disconnected once found');
       assert.deepEqual(JSON.parse(f.store.get('visitor_verdict')).lastClass, {value: 'declared_agent', direct: true, agent: operator, claim: 'dom_marker'}, 'Persisted immediately');
@@ -2733,7 +2762,7 @@ export async function runContracts(detectorSource) {
     assert.equal(f.timers.size, 1, 'Bounded TG polling continues after final');
     f.advance(30000); dom.insert('codex-agent-overlay-root');
     assert.deepEqual(phases(f), ['initial', 'final', 'agent']);
-    assert.deepEqual({...f.window.__visitorVerdict}, {class: 'declared_agent', score: 100, phase: 'agent', version: '1.7.1', webmcp: 'none', webmcpCount: 0, agent: 'openai', claim: 'dom_marker'});
+    assert.deepEqual({...f.window.__visitorVerdict}, {class: 'declared_agent', score: 100, phase: 'agent', version: '1.7.2', webmcp: 'none', webmcpCount: 0, agent: 'openai', claim: 'dom_marker'});
     assert.deepEqual(JSON.parse(f.store.get('visitor_verdict')).lastClass, {value: 'declared_agent', direct: true, agent: 'openai', claim: 'dom_marker'});
     assert.equal(dom.active, 0);
     f.emit('pagehide'); assert.equal(Object.keys(f.listeners).filter(name => !['visitor-verdict:claim', 'toolactivated', 'toolcancel', 'pagehide'].includes(name)).length, 0);
