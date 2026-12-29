@@ -130,18 +130,29 @@ test('registry: added operators have exact HTTPS identities and allowlisted dire
     assert.equal(o.verifiedByCapture, name === 'openai');
   }
   assert.equal(entry('https://www.browserbase.com').intermediary, true);
-  assert.equal(defaultRegistry.filter((o) => o.directoryUrl).length, 14);
+  assert.equal(defaultRegistry.filter((o) => o.directoryUrl).length, 26);
   assert.ok(entry('https://muse.ai').evidence.some((e) => e.level === 'observed'));
   for (const o of defaultRegistry)
     assert.equal(
       o.intermediary === true,
-      ['browserbase', 'kernel', 'cloudflare_browser_run', 'shopify_cloudsurf'].includes(o.operator),
+      [
+        'browserbase',
+        'kernel',
+        'cloudflare_browser_run',
+        'shopify_cloudsurf',
+        'anchor',
+        'amazon_agentcore',
+      ].includes(o.operator),
       o.operator,
     );
   // The shared Meta identity cannot establish Muse-specific purpose.
   assert.equal(entry('https://www.meta.com').purposes.signatureAgent, 'unknown');
   assert.ok(entry('https://www.meta.com').evidence.every((e) => e.level === 'observed'));
-  assert.ok(!defaultRegistry.some((o) => /amazonaws|agentcore/i.test(o.directoryUrl ?? '')));
+  assert.ok(
+    defaultRegistry
+      .filter((o) => o.operator === 'amazon_agentcore')
+      .every((o) => !o.directoryUrl.includes('*')),
+  );
 });
 
 for (const { name, identity, purpose, label = 'sig1' } of operators) {
@@ -718,7 +729,7 @@ test('purpose mappings cannot declare intermediary or conflict with its flag', (
   }
 });
 
-test('blocking provisional Muse leaves thirteen of fourteen directories loaded and a failed refresh', async () => {
+test('blocking provisional Muse leaves one directory unloaded and a failed refresh', async () => {
   let failMuse;
   const blocked = new Promise((_, reject) => {
     failMuse = reject;
@@ -731,7 +742,8 @@ test('blocking provisional Muse leaves thirteen of fourteen directories loaded a
   });
   const warming = verifier.warm();
   await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual(verifier.status().directories, { loaded: 13, total: 14 });
+  const total = new Set(defaultRegistry.map((o) => o.directoryUrl).filter(Boolean)).size;
+  assert.deepEqual(verifier.status().directories, { loaded: total - 1, total });
   failMuse(new Error('egress blocked'));
   const result = await warming;
   assert.deepEqual(result.failed, [entry('https://muse.ai').directoryUrl]);

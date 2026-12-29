@@ -25,7 +25,10 @@ export interface VisitorLabelsInput {
     | 'rejected';
   browserClass?: string;
   browserPhase?: string;
-  /** Browser-observed operator; used only with `declared_agent` and no verified identity. */
+  /**
+   * Browser-observed operator; used only with `declared_agent` and no verified identity.
+   * The one exception is the probabilistic `meta` / `fingerprint` hint, see `browserAgentClaim`.
+   */
   browserAgent?: string;
   /** Browser claim provenance; unknown values retain the legacy marker claim. */
   browserAgentClaim?: string;
@@ -95,7 +98,7 @@ export function visitorLabels({
     browserAgents.includes(browserAgent ?? '')
       ? browserAgent!
       : undefined;
-  const claim = marker
+  const serverClaim = marker
     ? browserAgentClaim === 'dom_host'
       ? 'dom_host'
       : 'dom_marker'
@@ -112,6 +115,18 @@ export function visitorLabels({
               ? 'ua_token'
               : 'none'
         : '-';
+  // A likely environment, not a declaration: it names a probable operator on traffic the browser
+  // already found suspicious, yields to any server claim and never changes the visitor type.
+  const hint =
+    (browser === 'suspicious' || browser === 'automated') &&
+    !verified &&
+    verification !== 'signature_invalid' &&
+    (serverClaim === 'none' || serverClaim === '-') &&
+    browserAgent === 'meta' &&
+    browserAgentClaim === 'fingerprint'
+      ? 'meta'
+      : undefined;
+  const claim = hint ? 'fingerprint' : serverClaim;
   const tokenClass = resolveTokenClass(verdict, tokenClasses);
   const crawlerOrFetcher = tokenClass === 'crawler' || tokenClass === 'fetcher';
   let type: VisitorType;
@@ -158,7 +173,7 @@ export function visitorLabels({
     ? diagnostic
     : undefined;
   const suffix = [safeDiagnostic ?? verification, purpose, claim, browser, phase].join('|');
-  const candidate = verified ? verdict?.verified?.operator : marker;
+  const candidate = verified ? verdict?.verified?.operator : (marker ?? hint);
   // Operators are trusted configuration, but an arbitrary configured string is not an analytics label.
   const operator =
     candidate &&

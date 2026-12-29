@@ -1,3 +1,4 @@
+import { cloudBrowserOperators } from './registry-cloud-browsers.js';
 import { additionalOperators } from './registry-extra.js';
 import { purposePolicies } from './registry-purposes.js';
 import { tokenClassPolicies } from './registry-token-classes.js';
@@ -28,6 +29,7 @@ const googleFetcherTokens = [
 // Exact operator identities and endpoints; no discovery from request-controlled URLs.
 const operators: Registry = [
   ...additionalOperators,
+  ...cloudBrowserOperators,
   {
     operator: 'apple',
     reverseDns: [

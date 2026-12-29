@@ -218,7 +218,7 @@ test('unlisted purpose values never reach vv_detail', () => {
 
 test('evidence vs identity: every named operator states its source in the same detail', () => {
   // The operator segment is filled only by (a) verification on this hit or (b) a page marker
-  // (claim dom_marker or dom_host). A UA token or an unverified Signature-Agent never names an operator.
+  // (claim dom_marker or dom_host). The Muse hint (claim fingerprint) has its own test. A UA token or an unverified Signature-Agent never names an operator.
   for (const verification of [undefined, ...verifications])
     for (const purpose of purposes)
       for (const claim of claims)
@@ -249,4 +249,55 @@ test('evidence vs identity: every named operator states its source in the same d
                   assert.ok(['openai', 'anthropic'].includes(operator));
                 }
               }
+});
+
+test('Muse hint names a probable operator without changing the type or beating server evidence', () => {
+  const hint = { browserPhase: 'final', browserAgent: 'meta', browserAgentClaim: 'fingerprint' };
+  assert.deepEqual(visitorLabels({ ...hint, browserClass: 'suspicious' }), {
+    vv_type: 'bot_suspicious',
+    vv_detail: 'meta|-|-|fingerprint|suspicious|final',
+  });
+  assert.deepEqual(visitorLabels({ ...hint, browserClass: 'automated' }), {
+    vv_type: 'bot_automation',
+    vv_detail: 'meta|-|-|fingerprint|automated|final',
+  });
+  assert.deepEqual(
+    visitorLabels({
+      ...hint,
+      browserClass: 'suspicious',
+      verdict: verdict('no_signature', 'unknown', 'none'),
+    }),
+    {
+      vv_type: 'bot_suspicious',
+      vv_detail: 'meta|no_signature|unknown|fingerprint|suspicious|final',
+    },
+  );
+  for (const verification of verifications)
+    for (const claim of claims)
+      for (const browserClass of browsers) {
+        const input = {
+          verdict: verdict(verification, 'user_directed', claim),
+          browserClass,
+          browserPhase: 'final',
+        };
+        const base = visitorLabels(input);
+        const actual = visitorLabels({ ...input, ...hint });
+        assert.equal(actual.vv_type, base.vv_type);
+        const used =
+          ['suspicious', 'automated'].includes(browserClass) &&
+          !['signature_valid', 'ip_match', 'signature_invalid'].includes(verification) &&
+          base.vv_detail.split('|')[3] === 'none';
+        if (!used) assert.deepEqual(actual, base);
+        else assert.equal(actual.vv_detail.split('|')[3], 'fingerprint');
+      }
+  // Neither half of the pair works alone, and no other operator can use it.
+  for (const other of [
+    { browserAgent: 'meta' },
+    { browserAgent: 'meta', browserAgentClaim: 'dom_marker' },
+    { browserAgent: 'openai', browserAgentClaim: 'fingerprint' },
+  ])
+    assert.equal(
+      visitorLabels({ browserClass: 'suspicious', browserPhase: 'final', ...other }).vv_detail,
+      'none|-|-|-|suspicious|final',
+    );
 });

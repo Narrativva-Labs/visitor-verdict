@@ -1,4 +1,4 @@
-# Visitor Verdict server verifier (0.9.2)
+# Visitor Verdict server verifier (0.9.3)
 
 An internal TypeScript package in the public MIT Visitor Verdict repository. Node 22+, ESM. Its purpose is analytics and conversion hygiene. It labels traffic using operator evidence, never humanity, consent, purchase approval or application authorization. The library does not itself withhold anything; conversion policy belongs to the integrator.
 
@@ -13,7 +13,7 @@ npm run format:check
 npm run tokens # regenerate only when browser defaults change
 ```
 
-The package is marked `private: true` to prevent accidental npm publication. `files` includes the built `dist`, documentation and licence; `prepare` builds it when packaging. npm cannot install a git dependency directly from this repository’s server/ subfolder. From a checkout, run `npm pack` inside server/, then install the resulting tarball in the consuming application (`npm install /path/to/visitor-verdict-server-0.9.2.tgz`). Do not point npm at the repository root and expect it to select this package. pnpm/yarn subdirectory syntax is a separate package-manager capability; check its version-specific documentation. `server/dist` and node_modules are ignored. CI runs server tests, typechecking and formatting on Node 22, 24 and 26, independently of browser checks.
+The package is marked `private: true` to prevent accidental npm publication. `files` includes the built `dist`, documentation and licence; `prepare` builds it when packaging. npm cannot install a git dependency directly from this repository’s server/ subfolder. From a checkout, run `npm pack` inside server/, then install the resulting tarball in the consuming application (`npm install /path/to/visitor-verdict-server-0.9.3.tgz`). Do not point npm at the repository root and expect it to select this package. pnpm/yarn subdirectory syntax is a separate package-manager capability; check its version-specific documentation. `server/dist` and node_modules are ignored. CI runs server tests, typechecking and formatting on Node 22, 24 and 26, independently of browser checks.
 
 Dependencies are pinned: runtime **structured-headers 2.1.1 (MIT)** for SF parsing/serialization; dev TypeScript 5.6.3, Node declarations 22.20.1 and Prettier 3.3.3. Crypto uses only `node:crypto`; CIDR matching uses `node:net.BlockList`. A linear lexical guard checks duplicates, base64 alphabet (accepting omitted padding and nonzero pad bits per RFC 8941 §4.2.7), and integer timestamp types before the SF parser can lose that information. UA token regexes are compiled once per verifier from generated browser defaults plus registry `extraUaTokens`. The drift test keeps the generated browser list unchanged and checks it remains a subset; bingbot is explicitly server-only. No DOM lib is required. The test suite also compiles a public API consumer against Node 22 declarations without DOM or skipLibCheck.
 
@@ -286,6 +286,46 @@ Browserbase uses intermediary: true rather than a purpose mapping: purposePolici
 
 Per-entry `purposes` replaces the operator-wide policy in full; fields are not merged. MiddleNetwork uses separate policies for its User (`user_directed`) and Check (`crawler`) signing identities. Valid User signatures yield `agent_verified`; valid Check signatures yield `crawler_verified`. Keenable-User is an IP-verifiable user-directed fetcher (`crawler_verified` on IP match). Sofya-User is a user-requested single-page fetcher retained as UA-only (`crawler_unverified` without stronger evidence); `https://sofya.co/bot/user-ips.json` could not be checked because sandbox DNS failed. KeenableBot and SofyaBot are crawlers. All these pure UA-only claims yield `crawler_unverified`, with unknown verified purpose.
 
+## Cloud browser additions (0.9.3, checked 2026-12-29)
+
+[Anchor Browser](https://docs.anchorbrowser.io/advanced/cloudflare-web-bot-auth)
+(`anchor`, `https://api.anchorbrowser.io`) and
+[Amazon Bedrock AgentCore Browser](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/browser-web-bot-auth.html)
+(`amazon_agentcore`, eleven regional identities) are signing intermediaries.
+A valid signature yields purpose `intermediary` and `automation_verified`: it
+identifies the hosting platform, never a customer agent, a human or intent.
+Both are opt-in; AgentCore Web Bot Auth is in preview. No UA tokens or IP feeds
+were added.
+
+Each exact identity and its dated Cloudflare Radar source are recorded in
+`src/registry-cloud-browsers.ts`. Multiple AgentCore entries share one operator ID,
+as MiddleNetwork's identities do. The current Radar hosts differ from the October
+measurement; those older hosts are excluded. EU West 3 is excluded because its
+primary page could not be retrieved. No `on.aws` or `keydirectory.signer` wildcard
+is trusted: the AWS Signer documentation does not establish that this namespace
+is exclusive to AgentCore. An unknown AWS signing host remains unverified and
+is never evidence of spoofing on its own.
+
+All twelve directories were fetched directly on 2026-12-29: HTTP 200, one active
+Ed25519 key each, and a valid directory signature over `@authority`. No signed
+visitor request was captured (`verifiedByCapture: false`), so the production
+`Signature-Agent` format is not confirmed; synthetic tests use a local key.
+
+Allow outbound HTTPS to the twelve exact added hosts in that registry file in
+addition to the older egress list above. The default registry now has 26 WBA
+directories and 53 distinct directory/feed endpoints (55 with Poppy), within the existing limits
+of 128 directory cache entries and 128 endpoints. Construction performs no I/O;
+`warm()` loads directories concurrently. Run warming during background service
+startup and use cache-only request verification as appropriate; missing evidence
+stays unverified. No cache or timeout limits were raised.
+
+The schema-1 sGTM exporter emits one operator row per registry entry, including
+all eleven AgentCore identities with the same ID and an individual
+`signatureAgent`. It adds no IP groups or UA tokens for either platform. sGTM IP
+rules do not verify WBA; consumers must handle repeated operator IDs without
+losing identities and accept a trusted service verdict for `automation_verified`.
+No generated rules were changed.
+
 ## Operator coverage and sources (checked 2026-11-23)
 
 **Signing operators (re-checked 2026-11-23; additions checked 2026-11-23).** Each directory below was fetched live over
@@ -526,7 +566,7 @@ cacheOnly mode (asynchronously). During rotation, verification is `none` with
 `agent_unverified` rather than `bot_spoofed`. There is no `unavailable` vv_type.
 This is missing verification evidence, never proof of spoofing.
 
-The default registry now has **fourteen directories** (nine in 0.6.1). Add outbound
+Before 0.9.3 the default registry had **fourteen directories** (nine in 0.6.1). Add outbound
 HTTPS access to the exact registry hosts in the egress allowlist above; a blocked directory can leave health at
 13/14 with a failed refresh. No hit is held or excluded. The 0.4.1 5/6 examples above
 are historical. Tests cover exact registry endpoints, generated valid, wrong-key,

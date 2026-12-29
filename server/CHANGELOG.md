@@ -1,9 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.9.3 — 2026-12-29
+
+- Recognise Anchor Browser (`anchor`) and eleven exact Amazon Bedrock AgentCore Browser signing identities (`amazon_agentcore`) as intermediaries: a valid signature yields `automation_verified` and identifies the hosting platform, never the customer agent. Each key directory was fetched live and its signature verified. No wildcard on AWS hosts; unknown ones stay unverified. The default registry grows from fourteen to twenty-six directories (twenty-eight warm targets with Poppy): extend outbound HTTPS allowlists.
+- `visitorLabels`: keep the detector's probabilistic Meta Muse hint. `browserAgent: 'meta'` with `browserAgentClaim: 'fingerprint'` on `suspicious` or `automated` now yields operator `meta` and claim `fingerprint` in `vv_detail`. It yields to any server claim or verified identity and never changes `vv_type`.
 
 - Add documented server-only UA claims for metricsmine and ScanMySEO's Cozmo crawler and preview fetcher. Unsigned requests remain `crawler_unverified`; no browser signals or IP/DNS verification rules are added.
-- Register the exact `app.metricsmine.com` and `www.scanmyseo.com` Web Bot Auth identities and directories, checked 2026-12-18 without local signed-request captures. Both identities have crawler purpose, so valid signatures produce `crawler_verified`. metricsmine's one identity covers requested analyses and scheduled crawls; both are SEO-tool fetches, not an interactive agent. The default registry has fourteen directories (sixteen warm targets with Poppy).
+- Register the exact `app.metricsmine.com` and `www.scanmyseo.com` Web Bot Auth identities and directories, checked 2026-12-18 without local signed-request captures. Both identities have crawler purpose, so valid signatures produce `crawler_verified`. metricsmine's one identity covers requested analyses and scheduled crawls; both are SEO-tool fetches, not an interactive agent. This step brought the default registry to fourteen directories.
 
 ## 0.9.2 — 2026-12-16
 
