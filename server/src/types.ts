@@ -93,8 +93,8 @@ export interface IpList {
   source?: string;
   checked?: string;
   uaTokens?: readonly string[];
-  /** SAIL is a schema-specific TOML feed; other feeds are JSON. */
-  format?: 'json' | 'sail';
+  /** JSON prefixes by default; text is one IP/CIDR per line; SAIL is service-scoped TOML. */
+  format?: 'json' | 'text' | 'sail';
   /** Required SAIL service name whose ranges provide evidence. */
   service?: string;
 }

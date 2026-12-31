@@ -4,7 +4,7 @@ import { parseSail } from './sail.js';
 import { Failure, failure } from './errors.js';
 import type { Fetcher, RefreshEvent, VerifierStatus } from './types.js';
 
-export type DocumentKind = 'directory' | 'ip' | 'sail';
+export type DocumentKind = 'directory' | 'ip' | 'ip-text' | 'sail';
 interface LogicalState {
   at?: number;
   ok: boolean;
@@ -49,7 +49,7 @@ export async function fetchBounded(
   timeoutMs: number,
 ): Promise<{ data: unknown; ttl: number }> {
   const controller = new AbortController();
-  const limit = kind === 'ip' ? 1048576 : 65536;
+  const limit = kind === 'ip' || kind === 'ip-text' ? 1048576 : 65536;
   let response: Response | undefined;
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -93,6 +93,15 @@ export async function fetchBounded(
         throw new Failure('invalid_sail', true);
       const data = parseSail(text);
       return { data, ttl: Math.max(300, Math.min(86400, data.expiresAfter)) };
+    }
+    if (kind === 'ip-text') {
+      const lines = text
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean);
+      if (!lines.length || lines.length > 8192) throw new Failure('invalid_ip_list', true);
+      const data = { prefixes: lines.map((line) => ({ ipv4Prefix: line })) };
+      return { data, ttl: ttlFromHeaders(response.headers) };
     }
     const data: unknown = JSON.parse(text);
     return { data, ttl: ttlFromHeaders(response.headers) };
@@ -285,7 +294,13 @@ export class AgentCache {
     this.lastRefreshOk = ok;
     this.lastRefreshAt = at;
     try {
-      this.onRefresh?.({ kind, ok, at, hostname, ...(reason ? { reason } : {}) });
+      this.onRefresh?.({
+        kind: kind === 'ip-text' ? 'ip' : kind,
+        ok,
+        at,
+        hostname,
+        ...(reason ? { reason } : {}),
+      });
     } catch {
       // Diagnostics cannot change a document's validity or the verification result.
     }
@@ -471,7 +486,7 @@ export class AgentCache {
           at,
           candidate,
         );
-      if (kind === 'ip' && this.completeIp.has(url)) {
+      if ((kind === 'ip' || kind === 'ip-text') && this.completeIp.has(url)) {
         const decision = guard(data, entry.data, entry.candidate);
         entry.candidate = decision.candidate;
         if (!decision.accept) throw new Failure('shrink', true);

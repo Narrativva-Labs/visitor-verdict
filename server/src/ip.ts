@@ -101,7 +101,13 @@ export async function ipEvidence(
                 if (block.shared.check(ip, isIP(ip) === 4 ? 'ipv4' : 'ipv6')) shared = true;
                 return block;
               })
-          : cache.load(list.url, 'ip', now, decodeList, cacheOnly ? 'cached' : 'request')
+          : cache.load(
+              list.url,
+              list.format === 'text' ? 'ip-text' : 'ip',
+              now,
+              decodeList,
+              cacheOnly ? 'cached' : 'request',
+            )
         ).then((block) => {
           if (block.check(ip, isIP(ip) === 4 ? 'ipv4' : 'ipv6'))
             return { operator: operator.operator, list: list.name };
@@ -158,7 +164,14 @@ export async function ipMismatch(
           if (!state.available) throw new Failure('invalid_ip_list', true);
           return { matches, at: state.at, ok: state.ok };
         }
-        const block = await cache.load(list.url, 'ip', now, decodeList, 'claim', trace);
+        const block = await cache.load(
+          list.url,
+          list.format === 'text' ? 'ip-text' : 'ip',
+          now,
+          decodeList,
+          'claim',
+          trace,
+        );
         if (!block.rules.length) throw new Failure('invalid_ip_list', true);
         return {
           matches: block.check(ip, isIP(ip) === 4 ? 'ipv4' : 'ipv6'),

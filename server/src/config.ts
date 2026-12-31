@@ -232,7 +232,12 @@ export function validateConfig(options: VerifierOptions) {
             !list.uaTokens.every((t: unknown) => typeof t === 'string')))
       )
         throw new TypeError('Invalid IP list');
-      if (list.format !== undefined && list.format !== 'json' && list.format !== 'sail')
+      if (
+        list.format !== undefined &&
+        list.format !== 'json' &&
+        list.format !== 'text' &&
+        list.format !== 'sail'
+      )
         throw new TypeError('Invalid feed format');
       if (
         list.format === 'sail' &&

@@ -10,6 +10,87 @@ function dns(
 }
 export const additionalOperators: Operator[] = [
   {
+    operator: 'justcopy',
+    verifiedByCapture: false,
+    checked: '2026-12-31',
+    source: 'https://justcopy.ai/agent',
+    extraUaTokens: [],
+    signatureAgent: 'https://justcopy.ai',
+    directoryUrl: 'https://justcopy.ai/.well-known/http-message-signatures-directory',
+    ipLists: [],
+    evidence: [
+      {
+        level: 'documented',
+        source: 'https://justcopy.ai/agent',
+        checked: '2026-12-31',
+        note: 'Personal browser agent acting on user tasks; standard Chromium UA, signature-only identity. No local signed request capture.',
+      },
+    ],
+  },
+  {
+    operator: 'parseapi',
+    verifiedByCapture: false,
+    checked: '2026-12-31',
+    source: 'https://parseapi.com/bot',
+    extraUaTokens: ['Parsebot'],
+    signatureAgent: 'https://parseapi.com',
+    directoryUrl: 'https://parseapi.com/.well-known/http-message-signatures-directory',
+    ipLists: [],
+    evidence: [
+      {
+        level: 'documented',
+        source: 'https://parseapi.com/bot',
+        checked: '2026-12-31',
+        note: 'Documented crawler token and trusted Web Bot Auth signing origin; unsigned claims remain unverified.',
+      },
+    ],
+  },
+  {
+    operator: 'geordy',
+    verifiedByCapture: false,
+    checked: '2026-12-31',
+    source: 'https://geordy.ai/bot',
+    extraUaTokens: ['GeordyBot'],
+    ipLists: [],
+    evidence: [
+      {
+        level: 'documented',
+        source: 'https://geordy.ai/bot',
+        checked: '2026-12-31',
+        note: 'Documented crawler token; no IP or DNS verification method established.',
+      },
+    ],
+  },
+  {
+    operator: 'linkup',
+    verifiedByCapture: false,
+    checked: '2026-12-31',
+    source: 'https://www.linkup.so/bot',
+    extraUaTokens: ['LinkupBot', 'Linkup-User'],
+    ipLists: [
+      {
+        name: 'linkupbot',
+        url: 'https://www.linkup.so/linkupbot-ips.txt',
+        format: 'text',
+        uaTokens: ['LinkupBot'],
+      },
+      {
+        name: 'linkup-user',
+        url: 'https://www.linkup.so/linkup-user-ips.txt',
+        format: 'text',
+        uaTokens: ['Linkup-User'],
+      },
+    ],
+    evidence: [
+      {
+        level: 'documented',
+        source: 'https://www.linkup.so/bot',
+        checked: '2026-12-31',
+        note: 'Crawler and on-demand page fetcher with separate published CIDR lists.',
+      },
+    ],
+  },
+  {
     operator: 'kimi',
     verifiedByCapture: false,
     checked,
@@ -240,11 +321,26 @@ export const additionalOperators: Operator[] = [
   {
     operator: 'amazon',
     verifiedByCapture: false,
-    checked,
-    source: 'https://developer.amazon.com/docs/amazonbot/amazonbot.html',
+    checked: '2026-12-31',
+    source: 'https://developer.amazon.com/docs/amazonbot/amazonbot',
     extraUaTokens: ['Amazonbot', 'Amzn-SearchBot', 'Amzn-User'],
-    ipLists: [],
-    // Published addresses are currently HTML-wrapped; no guessed JSON endpoint or DNS suffix.
+    ipLists: [
+      {
+        name: 'amazonbot',
+        url: 'https://amzndevresources.com/amazonbot/amazonbot-ip-addresses.json',
+        uaTokens: ['Amazonbot'],
+      },
+      {
+        name: 'searchbot',
+        url: 'https://amzndevresources.com/amazonbot/searchbot-ip-addresses.json',
+        uaTokens: ['Amzn-SearchBot'],
+      },
+      {
+        name: 'amzn-user',
+        url: 'https://amzndevresources.com/amazonbot/amznuser-ip-addresses.json',
+        uaTokens: ['Amzn-User'],
+      },
+    ],
   },
   {
     operator: 'amazonads',

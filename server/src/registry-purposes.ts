@@ -2,6 +2,28 @@ import type { PurposePolicy } from './types.js';
 const checked = '2026-11-20';
 // Product roles from operator documentation; unlisted evidence remains unknown.
 export const purposePolicies: Record<string, PurposePolicy> = {
+  amazon: {
+    ipLists: { amazonbot: 'crawler', searchbot: 'crawler', 'amzn-user': 'user_directed' },
+    uaTokens: { Amazonbot: 'crawler', 'Amzn-SearchBot': 'crawler', 'Amzn-User': 'user_directed' },
+    sources: ['https://developer.amazon.com/docs/amazonbot/amazonbot'],
+    checked: '2026-12-31',
+  },
+  linkup: {
+    ipLists: { linkupbot: 'crawler', 'linkup-user': 'user_directed' },
+    uaTokens: { LinkupBot: 'crawler', 'Linkup-User': 'user_directed' },
+    sources: ['https://www.linkup.so/bot'],
+    checked: '2026-12-31',
+  },
+  parseapi: {
+    signatureAgent: 'crawler',
+    sources: ['https://parseapi.com/bot'],
+    checked: '2026-12-31',
+  },
+  justcopy: {
+    signatureAgent: 'user_directed',
+    sources: ['https://justcopy.ai/agent'],
+    checked: '2026-12-31',
+  },
   openai: {
     signatureAgent: 'user_directed',
     ipLists: {
