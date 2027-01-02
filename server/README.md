@@ -1,4 +1,4 @@
-# Visitor Verdict server verifier (0.9.3)
+# Visitor Verdict server verifier (0.9.4)
 
 An internal TypeScript package in the public MIT Visitor Verdict repository. Node 22+, ESM. Its purpose is analytics and conversion hygiene. It labels traffic using operator evidence, never humanity, consent, purchase approval or application authorization. The library does not itself withhold anything; conversion policy belongs to the integrator.
 
@@ -312,8 +312,9 @@ visitor request was captured (`verifiedByCapture: false`), so the production
 `Signature-Agent` format is not confirmed; synthetic tests use a local key.
 
 Allow outbound HTTPS to the twelve exact added hosts in that registry file in
-addition to the older egress list above. The default registry now has 26 WBA
-directories and 53 distinct directory/feed endpoints (55 with Poppy), within the existing limits
+addition to the older egress list above. Since 0.9.4 also allow
+`amzndevresources.com`, `www.linkup.so`, `parseapi.com` and `justcopy.ai`. The default registry now has 28 WBA
+directories and 60 distinct directory/feed endpoints (62 with Poppy), within the existing limits
 of 128 directory cache entries and 128 endpoints. Construction performs no I/O;
 `warm()` loads directories concurrently. Run warming during background service
 startup and use cache-only request verification as appropriate; missing evidence

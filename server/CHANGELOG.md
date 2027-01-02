@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.4 — 2027-01-02
+
+- Verify Amazonbot, Amzn-SearchBot and Amzn-User against Amazon's three published JSON IP feeds, each gated by its own user-agent token. A match yields `crawler_verified`, with purpose `user_directed` for Amzn-User and `crawler` for the other two; they used to be claims only.
+- Recognise Linkup (`linkup`): LinkupBot and Linkup-User, each verified against its own plain-text CIDR feed. `IpList.format: 'text'` accepts one IP address or CIDR per line; an empty list or any invalid line rejects the whole feed.
+- Recognise Parsebot (`parseapi`, crawler) and JustCopy (`justcopy`, user-directed browser agent) by their Web Bot Auth identities, and GeordyBot (`geordy`) as an unverified crawler claim.
+- None of the new IP feeds is treated as complete, so an address outside them stays unverified and is never reported as spoofed. Signing identities are documented but not yet confirmed by a captured production request.
+- The default registry grows from twenty-six to twenty-eight directories (thirty warm targets with Poppy). Allow outbound HTTPS to `amzndevresources.com`, `www.linkup.so`, `parseapi.com` and `justcopy.ai`.
+
 ## 0.9.3 — 2026-12-29
 
 - Recognise Anchor Browser (`anchor`) and eleven exact Amazon Bedrock AgentCore Browser signing identities (`amazon_agentcore`) as intermediaries: a valid signature yields `automation_verified` and identifies the hosting platform, never the customer agent. Each key directory was fetched live and its signature verified. No wildcard on AWS hosts; unknown ones stay unverified. The default registry grows from fourteen to twenty-six directories (twenty-eight warm targets with Poppy): extend outbound HTTPS allowlists.
