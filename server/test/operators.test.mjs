@@ -130,7 +130,7 @@ test('registry: added operators have exact HTTPS identities and allowlisted dire
     assert.equal(o.verifiedByCapture, name === 'openai');
   }
   assert.equal(entry('https://www.browserbase.com').intermediary, true);
-  assert.equal(defaultRegistry.filter((o) => o.directoryUrl).length, 26);
+  assert.equal(defaultRegistry.filter((o) => o.directoryUrl).length, 28);
   assert.ok(entry('https://muse.ai').evidence.some((e) => e.level === 'observed'));
   for (const o of defaultRegistry)
     assert.equal(

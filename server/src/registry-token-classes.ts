@@ -12,6 +12,9 @@ import type { Registry, TokenClass } from './types.js';
  * - `intermediary`: signing/browser infrastructure acting for other parties (`automation_verified`).
  */
 export const tokenClassPolicies: Readonly<Record<string, Readonly<Record<string, TokenClass>>>> = {
+  linkup: { LinkupBot: 'crawler', 'Linkup-User': 'fetcher' },
+  geordy: { GeordyBot: 'crawler' },
+  parseapi: { Parsebot: 'crawler' },
   keenable: { KeenableBot: 'crawler', 'Keenable-User': 'fetcher' },
   sofya: { SofyaBot: 'crawler', 'Sofya-User': 'fetcher' },
   middlenetwork: { 'MiddleNetwork-User': 'fetcher', 'MiddleNetwork-Check': 'crawler' },

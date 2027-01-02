@@ -50,8 +50,8 @@ for (const [operator, o] of defaultRegistry.entries()) for (const list of o.ipLi
     }
     else { const r = await fetch(list.url,{redirect:'error',signal:AbortSignal.timeout(15000)}); if (!r.ok) throw Error('HTTP '+r.status); body = await r.text(); fetched_at_ms = Date.now(); }
     if (Buffer.byteLength(body)>2_000_000) throw Error('Source too large');
-    const prefixes = list.format === 'sail' ? parseSail(body).services.get(list.service)?.filter(p=>p.exclusive!==false) : JSON.parse(body).prefixes;
-    if (!Array.isArray(prefixes) || prefixes.length>8192) throw Error('Invalid prefixes');
+    const prefixes = list.format === 'sail' ? parseSail(body).services.get(list.service)?.filter(p=>p.exclusive!==false) : list.format === 'text' ? body.split(/\r?\n/).map(line=>line.trim()).filter(Boolean) : JSON.parse(body).prefixes;
+    if (!Array.isArray(prefixes) || prefixes.length>8192 || (list.format === 'text' && !prefixes.length)) throw Error('Invalid prefixes');
     const source_key = createHash('sha256').update(JSON.stringify([o.operator,list.name,list.url,list.format,list.service])).digest('hex');
     groups.push({operator,list:list.name,complete:list.complete===true,fetched_at_ms,source_key,tokens:tokenIds(list.uaTokens),...compile(prefixes)});
     sources.push({operator:o.operator,list:list.name,fetched_at_ms,available:true,refresh_ok:true,reason:null});

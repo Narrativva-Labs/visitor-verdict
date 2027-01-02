@@ -90,7 +90,7 @@ export function createVerifier(options: VerifierOptions, sharedCache?: AgentCach
     for (const list of operator.ipLists) {
       if (list.complete)
         cache.requireComplete(list.url, list.format === 'sail' ? list.service : undefined);
-      const kind = list.format === 'sail' ? 'sail' : 'ip';
+      const kind = list.format === 'sail' ? 'sail' : list.format === 'text' ? 'ip-text' : 'ip';
       targets.set(kind + ':' + list.url, [
         list.url,
         kind,
